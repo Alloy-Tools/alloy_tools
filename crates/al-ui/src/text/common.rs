@@ -1,3 +1,4 @@
+#![allow(unused)]
 use std::{collections::HashMap, path::PathBuf};
 
 pub const EFFECT_UNDERLINE: u32 = 1;
@@ -730,11 +731,15 @@ pub struct TextEffect {
     outline_color: [f32; 4],
     glow_color: [f32; 4],
     gradient_color: [f32; 4],
+    strike_color: [f32; 4],
+    underline_color: [f32; 4],
+    highlight_color: [f32; 4],
     outline_width: f32,
     glow_width: f32,
     underline_thickness: f32,
     strike_thickness: f32,
-    highlight_pad: f32,
+    //REVIEW: this is unused, whole glyph quad highlights
+    highlight_thickness: f32,
     bold_width: f32,
     skew: f32,
     glyph_wave_amp: f32,
@@ -747,10 +752,8 @@ pub struct TextEffect {
 }
 
 impl TextEffect {
-    pub fn new(underline_thickness: f32, strike_thickness: f32) -> Self {
+    pub fn new() -> Self {
         Self {
-            underline_thickness,
-            strike_thickness,
             ..Default::default()
         }
     }
@@ -760,6 +763,24 @@ impl TextEffect {
         style.glow.map(|spec| self.with_glow(spec));
         style.glyph_wave.map(|spec| self.with_glyph_wave(spec));
         style.style_wave.map(|spec| self.with_style_wave(spec));
+        style
+            .highlight_color
+            .map(|color| self.with_highlight_color(color));
+        style
+            .highlight_thickness
+            .map(|thickness| self.with_highlight_thickness(thickness));
+        style
+            .strikethrough_color
+            .map(|color| self.with_strikethrough_color(color));
+        style
+            .strikethrough_thickness
+            .map(|thickness| self.with_strikethrough_thickness(thickness));
+        style
+            .underline_color
+            .map(|color| self.with_underline_color(color));
+        style
+            .underline_thickness
+            .map(|thickness| self.with_underline_thickness(thickness));
         style.bold_width.map(|width| self.with_bold_width(width));
         style.skew.map(|skew| self.with_italics(skew));
         style.gradient.map(|color| self.with_gradient(color));
@@ -788,8 +809,28 @@ impl TextEffect {
         self.style_wave_speed = spec.speed;
     }
 
-    pub fn with_highlight_pad(&mut self, pad: f32) {
-        self.highlight_pad = pad;
+    pub fn with_highlight_color(&mut self, color: [f32; 4]) {
+        self.highlight_color = color;
+    }
+
+    pub fn with_highlight_thickness(&mut self, thickness: f32) {
+        self.highlight_thickness = thickness;
+    }
+
+    pub fn with_strikethrough_color(&mut self, color: [f32; 4]) {
+        self.strike_color = color;
+    }
+
+    pub fn with_strikethrough_thickness(&mut self, thickness: f32) {
+        self.strike_thickness = thickness;
+    }
+
+    pub fn with_underline_color(&mut self, color: [f32; 4]) {
+        self.underline_color = color;
+    }
+
+    pub fn with_underline_thickness(&mut self, thickness: f32) {
+        self.underline_thickness = thickness;
     }
 
     pub fn with_bold_width(&mut self, width: f32) {
@@ -813,9 +854,12 @@ pub struct TextStyle {
     glow: Option<GlowSpec>,
     glyph_wave: Option<WaveSpec>,
     style_wave: Option<WaveSpec>,
-    highlight_pad: Option<f32>,
+    highlight_color: Option<[f32; 4]>,
+    highlight_thickness: Option<f32>,
+    strikethrough_color: Option<[f32; 4]>,
+    strikethrough_thickness: Option<f32>,
+    underline_color: Option<[f32; 4]>,
     underline_thickness: Option<f32>,
-    strike_thickness: Option<f32>,
     bold_width: Option<f32>,
     skew: Option<f32>,
     gradient: Option<[f32; 4]>,
@@ -876,17 +920,37 @@ impl TextStyle {
         self
     }
 
-    pub fn with_highlight(mut self, pad: Option<f32>) -> Self {
-        if pad.is_some() {
+    pub fn with_highlight_color(mut self, color: Option<[f32; 4]>) -> Self {
+        if color.is_some() {
             self.effects |= EFFECT_HIGHLIGHT;
         } else {
             self.effects &= !EFFECT_HIGHLIGHT;
         }
-        self.highlight_pad = pad;
+        self.highlight_color = color;
         self
     }
 
-    pub fn with_underline(mut self, thickness: Option<f32>) -> Self {
+    pub fn with_highlight_thickness(mut self, thickness: Option<f32>) -> Self {
+        if thickness.is_some() {
+            self.effects |= EFFECT_HIGHLIGHT;
+        } else {
+            self.effects &= !EFFECT_HIGHLIGHT;
+        }
+        self.highlight_thickness = thickness;
+        self
+    }
+
+    pub fn with_underline_color(mut self, color: Option<[f32; 4]>) -> Self {
+        if color.is_some() {
+            self.effects |= EFFECT_UNDERLINE;
+        } else {
+            self.effects &= !EFFECT_UNDERLINE;
+        }
+        self.underline_color = color;
+        self
+    }
+
+    pub fn with_underline_thickness(mut self, thickness: Option<f32>) -> Self {
         if thickness.is_some() {
             self.effects |= EFFECT_UNDERLINE;
         } else {
@@ -896,13 +960,23 @@ impl TextStyle {
         self
     }
 
-    pub fn with_strikethrough(mut self, thickness: Option<f32>) -> Self {
+    pub fn with_strikethrough_color(mut self, color: Option<[f32; 4]>) -> Self {
+        if color.is_some() {
+            self.effects |= EFFECT_STRIKE;
+        } else {
+            self.effects &= !EFFECT_STRIKE;
+        }
+        self.strikethrough_color = color;
+        self
+    }
+
+    pub fn with_strikethrough_thickness(mut self, thickness: Option<f32>) -> Self {
         if thickness.is_some() {
             self.effects |= EFFECT_STRIKE;
         } else {
             self.effects &= !EFFECT_STRIKE;
         }
-        self.strike_thickness = thickness;
+        self.strikethrough_thickness = thickness;
         self
     }
 
@@ -960,8 +1034,28 @@ impl TextStyle {
         &self.style_wave
     }
 
-    pub fn highlight_pad(&self) -> Option<f32> {
-        self.highlight_pad
+    pub fn highlight_color(&self) -> Option<[f32; 4]> {
+        self.highlight_color
+    }
+
+    pub fn highlight_thickness(&self) -> Option<f32> {
+        self.highlight_thickness
+    }
+
+    pub fn strikethrough_color(&self) -> Option<[f32; 4]> {
+        self.strikethrough_color
+    }
+
+    pub fn strikethrough_thickness(&self) -> Option<f32> {
+        self.strikethrough_thickness
+    }
+
+    pub fn underline_color(&self) -> Option<[f32; 4]> {
+        self.underline_color
+    }
+
+    pub fn underline_thickness(&self) -> Option<f32> {
+        self.underline_thickness
     }
 
     pub fn bold_width(&self) -> Option<f32> {

@@ -3,7 +3,7 @@
 //! Uses `klyff_msdf` with the `wgpu` feature for GPU-accelerated atlas generation.
 //! Generates MTSDF atlases from TTF font files where the SDF is stored in the alpha channel.
 
-use crate::text::common::{
+use super::common::{
     FontAtlas, FontEntry, FontError, FontMetrics, FontSpec, GlyphInfo, TextGlobals,
 };
 use image::RgbaImage;

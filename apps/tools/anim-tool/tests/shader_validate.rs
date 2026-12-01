@@ -70,7 +70,7 @@ fn designer_sdf_wgsl_is_valid() {
 
     // The runtime source is composed by stripping the editor header block
     // (between Header Start and Header End) and prepending sdf_functions.wgsl.
-    let functions = include_str!("../src/sdf_functions.wgsl");
+    let functions = al_math::sdf::SDF_HEADER;
     let body = strip_editor_header(editor);
     let source = format!("{functions}\n{body}");
     let module = parse_and_validate(&source, "runtime designer_sdf source");

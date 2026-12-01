@@ -1,0 +1,12 @@
+[package]
+name = "al-ui"
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+edition.workspace = true
+
+[dependencies]
+bytemuck = { version = "1.25.2", features = ["derive"] }
+wgpu = "30.0.1"
+image = "0.25"
+klyff_msdf = { version = "0.4", features = ["wgpu"] }

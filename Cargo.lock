@@ -171,6 +171,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "al-ui"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "image",
+ "klyff_msdf",
+ "wgpu",
+]
+
+[[package]]
 name = "al-vault"
 version = "0.1.0"
 dependencies = [
@@ -250,10 +260,9 @@ dependencies = [
  "al-anim",
  "al-math",
  "al-skeleton",
+ "al-ui",
  "bytemuck",
  "glyphon",
- "image",
- "klyff_msdf",
  "naga",
  "pollster",
  "serde",

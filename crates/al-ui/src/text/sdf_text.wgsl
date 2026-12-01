@@ -14,11 +14,14 @@ struct TextEffect {
     outline_color: vec4<f32>,
     glow_color: vec4<f32>,
     gradient_color: vec4<f32>,
+    strike_color: vec4<f32>,
+    underline_color: vec4<f32>,
+    highlight_color: vec4<f32>,
     outline_width: f32,
     glow_width: f32,
     underline_thickness: f32,
     strike_thickness: f32,
-    highlight_pad: f32,
+    highlight_thickness: f32,
     bold_width: f32,
     skew: f32,
     glyph_wave_amp: f32,
@@ -143,8 +146,8 @@ const EFFECT_ITALIC: u32 = 1u << 9u;
 const EFFECT_GRADIENT: u32 = 1u << 10u;
 
 // Effect defaults for `fs_text`
-const UNDERLINE_COLOR: vec4<f32> = vec4(0.0, 0.0, 1.0, 1.0);
-const STRIKE_COLOR: vec4<f32> = vec4(1.0, 0.0, 0.0, 1.0);
+const UNDERLINE_COLOR: vec4<f32> = vec4(0.0, 0.0, 0.0, 1.0);
+const STRIKE_COLOR: vec4<f32> = vec4(0.0, 0.0, 0.0, 1.0);
 const HIGHLIGHT_COLOR: vec4<f32> = vec4(1.0, 1.0, 0.0, 0.5);
 const OUTLINE_COLOR: vec4<f32> = vec4(0.0, 0.0, 0.0, 0.5);
 const GLOW_COLOR: vec4<f32> = vec4(1., 1., 0., 0.8);
@@ -176,16 +179,16 @@ fn fs_effect_text(in: TextVsOut) -> @location(0) vec4<f32> {
     // Decorations (no texture sample)
     if (effects & EFFECT_UNDERLINE) != 0u
         && in_underline_band(in.ndc_y, style_wave_ndc, quad.baseline_y, e.underline_thickness) {
-        return UNDERLINE_COLOR;
+        return e.underline_color;
     }
     if (effects & EFFECT_STRIKETHROUGH) != 0u
         && in_strike_band(in.ndc_y, style_wave_ndc, quad.midline_y, e.strike_thickness) {
-        return STRIKE_COLOR;
+        return e.strike_color;
     }
 
     var color = vec4<f32>(0.0);
     if (effects & EFFECT_HIGHLIGHT) != 0u {
-        color = HIGHLIGHT_COLOR;
+        color = e.highlight_color;
     }
 
     if (effects & EFFECT_WAVE_GLYPH) != 0 {

@@ -1,4 +1,4 @@
-use crate::text::{
+use super::{
     atlas_generator::{build_atlas, save_atlas_png, AtlasGenConfig},
     common::{
         Align, AtlasHandle, FontAtlas, FontEntry, FontError, FontHandle, FontSpec, LineHeight,
@@ -149,10 +149,9 @@ impl AtlasState {
             LineHeight::Fixed(v) => v,
         };
         let em_size = metrics.em_size();
-        let effect = TextEffect::new(
-            metrics.underline_size_n() * scale,
-            metrics.strikethrough_size_n() * scale,
-        );
+        let mut effect = TextEffect::new();
+        effect.with_underline_thickness(metrics.underline_size_n() * scale);
+        effect.with_strikethrough_thickness(metrics.strikethrough_size_n() * scale);
         let mw = options.max_width().unwrap_or(f32::INFINITY);
         let baseline_offset = (ascent_n * scale) + options.baseline_offset();
         let midline_offset =
@@ -254,10 +253,9 @@ impl AtlasState {
             LineHeight::Fixed(v) => v,
         };
         let em_size = metrics.em_size();
-        let effect = TextEffect::new(
-            metrics.underline_size_n() * scale,
-            metrics.strikethrough_size_n() * scale,
-        );
+        let mut effect = TextEffect::new();
+        effect.with_underline_thickness(metrics.underline_size_n() * scale);
+        effect.with_strikethrough_thickness(metrics.strikethrough_size_n() * scale);
         let mw = options.max_width().unwrap_or(f32::INFINITY);
         let baseline_offset = (ascent_n * scale) + options.baseline_offset();
         let midline_offset =

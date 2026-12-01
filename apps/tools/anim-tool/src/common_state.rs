@@ -81,7 +81,7 @@ pub const SDF_HEADER_SIZE: usize = std::mem::size_of::<SdfHeader>();
 #[derive(Clone, Copy, Debug)]
 pub struct Timeline {
     time: f32,
-    duration: f32,
+    duration: Option<f32>,
     looping: bool,
     playing: bool,
     last_tick: Instant,
@@ -89,13 +89,13 @@ pub struct Timeline {
 
 impl Default for Timeline {
     fn default() -> Self {
-        Self::new(0.)
+        Self::new(None)
     }
 }
 
 #[allow(unused)]
 impl Timeline {
-    pub fn new(duration: f32) -> Self {
+    pub fn new(duration: Option<f32>) -> Self {
         Self {
             time: 0.,
             duration,
@@ -117,11 +117,11 @@ impl Timeline {
         self.time = (self.time + dt).max(0.);
     }
 
-    pub fn duration(&self) -> f32 {
+    pub fn duration(&self) -> Option<f32> {
         self.duration
     }
 
-    pub fn set_duration(&mut self, duration: f32) {
+    pub fn set_duration(&mut self, duration: Option<f32>) {
         self.duration = duration;
     }
 
@@ -152,13 +152,13 @@ impl Timeline {
 
         if self.playing {
             self.time += dt;
-            let dur = self.duration;
-
-            if self.looping && dur > 0. {
-                self.time = self.time.rem_euclid(dur);
-            } else if self.time >= dur {
-                self.time = dur;
-                self.playing = false;
+            if let Some(dur) = self.duration {
+                if self.looping && dur > 0. {
+                    self.time = self.time.rem_euclid(dur);
+                } else if self.time >= dur {
+                    self.time = dur;
+                    self.playing = false;
+                }
             }
         }
         dt

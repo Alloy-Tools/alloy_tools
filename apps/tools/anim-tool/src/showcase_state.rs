@@ -1,4 +1,3 @@
-use std::f32::consts::PI;
 use crate::{
     app::FIXED_DT,
     camera::Camera,
@@ -9,6 +8,7 @@ use al_math::{
     sdf::{Sdf2dBoolean, Sdf2dGroup, Sdf2dOp, Sdf2dPrim},
     vec::Vec2,
 };
+use std::f32::consts::PI;
 
 pub const SHOWCASE_SET_COUNT: usize = 3;
 pub const SHOWCASE_SET_NORMAL: usize = 0;
@@ -114,7 +114,7 @@ pub struct ShowcaseState {
 impl ShowcaseState {
     pub fn new() -> Self {
         Self {
-            timeline: Timeline::new(4.),
+            timeline: Timeline::new(Some(4.)),
             camera_state: CameraState::new([800., 600.], Camera::new([0., 0.], 1.4)),
             keys: InputState::default(),
             following: 0,
@@ -140,7 +140,9 @@ impl ShowcaseState {
                 "▮▮"
             },
             self.timeline.time(),
-            self.timeline.duration(),
+            self.timeline
+                .duration()
+                .map_or("None".to_string(), |dur| dur.to_string()),
             if self.timeline.looping() { "on" } else { "off" },
             self.bg_mode.label(),
             self.op_mode.label(),

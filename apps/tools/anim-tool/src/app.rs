@@ -1,12 +1,9 @@
 use crate::{
-    block_on,
-    designer_state::DesignerState,
-    render::RenderState,
-    showcase_state::ShowcaseState,
-    text::common::{
-        Align, AtlasHandle, FontHandle, LineHeight, OutlineSpec, ShapeOptions, TextInstance,
-        TextStyle, WaveSpec, WrapMode,
-    },
+    block_on, designer_state::DesignerState, render::RenderState, showcase_state::ShowcaseState,
+};
+use al_ui::text::common::{
+    Align, AtlasHandle, FontHandle, LineHeight, OutlineSpec, ShapeOptions, TextInstance, TextStyle,
+    WaveSpec, WrapMode,
 };
 use std::sync::Arc;
 use winit::{application::ApplicationHandler, event::WindowEvent, window::Window};
@@ -205,8 +202,8 @@ impl ApplicationHandler for App {
                                     ),
                                     TextStyle::new()
                                         .with_fill(Some([1., 1., 1., 1.]))
-                                        .with_outline(Some(OutlineSpec::new([0., 0., 0., 1.], 3.)))
-                                        .with_gradient(Some([0., 0.1, 0.5, 1.])),
+                                        .with_gradient(Some([0., 0.1, 0.5, 1.]))
+                                        .with_outline(Some(OutlineSpec::new([0., 0., 0., 1.], 3.))),
                                 ),
                                 TextInstance::new(
                                     "Hello MTSDF",
@@ -223,8 +220,9 @@ impl ApplicationHandler for App {
                                     ),
                                     TextStyle::new()
                                         .with_fill(Some([1., 1., 1., 1.]))
-                                        .with_outline(Some(OutlineSpec::new([0., 0., 0., 1.], 6.)))
-                                        .with_bold(Some(3.)),
+                                        .with_gradient(Some([0., 0.1, 0.5, 1.]))
+                                        .with_outline(Some(OutlineSpec::new([0., 0., 0., 1.], 4.)))
+                                        .with_bold(Some(1.)),
                                 ),
                                 TextInstance::new(
                                     "Hello MTSDF",
@@ -241,6 +239,7 @@ impl ApplicationHandler for App {
                                     ),
                                     TextStyle::new()
                                         .with_fill(Some([1., 1., 1., 1.]))
+                                        .with_gradient(Some([0., 0.1, 0.5, 1.]))
                                         .with_outline(Some(OutlineSpec::new([0., 0., 0., 1.], 3.)))
                                         .with_italics(Some(-0.2)),
                                 ),
@@ -254,14 +253,15 @@ impl ApplicationHandler for App {
                                         WrapMode::PerChar,
                                         LineHeight::Metrics,
                                         Align::Left,
-                                        0.,
+                                        -0.075,
                                         0.,
                                     ),
                                     TextStyle::new()
                                         .with_fill(Some([1., 0.5, 0.5, 1.]))
                                         .with_outline(Some(OutlineSpec::new([0., 0., 0., 1.], 3.)))
-                                        .with_glyph_wave(Some(WaveSpec::new(0.005, 100., 0.1)))
-                                        .with_underline(Some(0.01)),
+                                        .with_glyph_wave(Some(WaveSpec::new(0.005, 100., 5.)))
+                                        .with_underline_color(Some([0., 0., 0., 1.]))
+                                        .with_underline_thickness(Some(0.01)),
                                 ),
                                 TextInstance::new(
                                     "Text word wrapping test",
@@ -274,13 +274,14 @@ impl ApplicationHandler for App {
                                         LineHeight::Metrics,
                                         Align::Left,
                                         0.,
-                                        0.,
+                                        -0.065,
                                     ),
                                     TextStyle::new()
                                         .with_fill(Some([1., 0.5, 0.5, 1.]))
                                         .with_outline(Some(OutlineSpec::new([0., 0., 0., 1.], 3.)))
-                                        .with_style_wave(Some(WaveSpec::new(0., 0., 0.)))
-                                        .with_strikethrough(Some(0.01)),
+                                        .with_style_wave(Some(WaveSpec::new(0.005, 100., 5.)))
+                                        .with_strikethrough_color(Some([0., 0., 0., 1.]))
+                                        .with_strikethrough_thickness(Some(0.01)),
                                 ),
                             ],
                             self.text_cursor_px,

@@ -1,4 +1,4 @@
-use crate::text::{
+use super::{
     atlas_state::AtlasState,
     common::{AtlasHandle, ShapedText, TextEffect, TextQuad, TextStyle},
 };

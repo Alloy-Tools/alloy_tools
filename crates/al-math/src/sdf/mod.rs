@@ -13,3 +13,5 @@ pub use sdf_2d::{
     trapezoid_sdf_2d, triangle_sdf_2d, tunnel_sdf_2d, uneven_capsule_sdf_2d, vesica_sdf_2d, Sdf2d,
     Sdf2dBoolean, Sdf2dGroup, Sdf2dKind, Sdf2dOp, SDF_GROUP_SIZE, SDF_OP_SIZE,
 };
+
+pub const SDF_HEADER: &str = include_str!("sdf_functions.wgsl");

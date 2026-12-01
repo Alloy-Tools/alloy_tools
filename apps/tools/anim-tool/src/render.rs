@@ -1,10 +1,6 @@
 use crate::{
-    app::FIXED_FPS, common_state::{Globals, RenderData, SDF_HEADER_SIZE, Timeline}, text::{
-        atlas_generator::AtlasGenConfig,
-        atlas_state::AtlasState,
-        common::{Charset, FontHandle, FontSpec, TextInstance},
-        text_renderer::TextRenderer,
-    },
+    app::FIXED_FPS,
+    common_state::{Globals, RenderData, Timeline, SDF_HEADER_SIZE},
 };
 use al_math::{
     matrix::Mat2,
@@ -13,6 +9,12 @@ use al_math::{
     vec::{Vec2, Vec3, Vec4},
 };
 use al_skeleton::skeleton::ColliderRef;
+use al_ui::text::{
+    atlas_generator::AtlasGenConfig,
+    atlas_state::AtlasState,
+    common::{Charset, FontHandle, FontSpec, TextInstance},
+    text_renderer::TextRenderer,
+};
 use wgpu::{Surface, SurfaceConfiguration};
 
 pub const MAX_TEXT_QUADS: usize = 4096;
@@ -845,11 +847,10 @@ impl RenderState {
             .expect("Atlas should build");
 
         /*atlas_state
-            .save_atlas(_atlas_handle)
-            .expect("Atlas should save");*/
+        .save_atlas(_atlas_handle)
+        .expect("Atlas should save");*/
 
-        let mut timeline = Timeline::new(1.);
-        timeline.set_looping(true);
+        let mut timeline = Timeline::default();
         timeline.set_playing(true);
 
         Self {
@@ -1703,7 +1704,7 @@ fn strip_editor_meta(source: &str) -> String {
 }
 
 pub fn designer_sdf_source() -> String {
-    let functions = include_str!("sdf_functions.wgsl");
+    let functions = al_math::sdf::SDF_HEADER;
     let body = strip_editor_meta(include_str!("designer_sdf.wgsl"));
     format!("{functions}\n{body}")
 }
