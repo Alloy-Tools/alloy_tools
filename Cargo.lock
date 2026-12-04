@@ -174,10 +174,13 @@ dependencies = [
 name = "al-ui"
 version = "0.1.0"
 dependencies = [
+ "al-math",
+ "al-structures",
  "bytemuck",
  "image",
  "klyff_msdf",
  "wgpu",
+ "winit",
 ]
 
 [[package]]

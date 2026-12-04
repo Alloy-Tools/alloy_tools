@@ -1,9 +1,14 @@
 use crate::{
     block_on, designer_state::DesignerState, render::RenderState, showcase_state::ShowcaseState,
+    ui_state::UiState,
 };
-use al_ui::text::common::{
-    Align, AtlasHandle, FontHandle, LineHeight, OutlineSpec, ShapeOptions, TextInstance, TextStyle,
-    WaveSpec, WrapMode,
+use al_math::aabb::Aabb2d;
+use al_ui::{
+    common::Align,
+    text::common::{
+        AtlasHandle, FontHandle, LineHeight, OutlineSpec, ShapeOptions, TextInstance, TextStyle,
+        WaveSpec, WrapMode,
+    },
 };
 use std::sync::Arc;
 use winit::{application::ApplicationHandler, event::WindowEvent, window::Window};
@@ -19,6 +24,7 @@ pub enum State {
     Designer(DesignerState),
     Showcase(ShowcaseState),
     Text,
+    Ui(UiState),
 }
 
 pub struct App {
@@ -54,6 +60,7 @@ impl App {
             State::Designer(state) => state.update(),
             State::Showcase(state) => state.update(),
             State::Text => {}
+            State::Ui(state) => state.update(),
         }
     }
 }
@@ -111,7 +118,26 @@ impl ApplicationHandler for App {
                                 self.state = State::Showcase(ShowcaseState::new())
                             }
                             State::Showcase(_) => self.state = State::Text,
-                            State::Text => self.state = State::Designer(DesignerState::default()),
+                            State::Text => {
+                                if let Some(rs) = &self.render_state {
+                                    let size = self
+                                        .window
+                                        .as_ref()
+                                        .map(|w| {
+                                            let size = w.inner_size();
+                                            [size.width as f32, size.height as f32]
+                                        })
+                                        .expect("Event comes from window");
+                                    self.state = State::Ui(UiState::new(
+                                        &rs.device,
+                                        &rs.queue,
+                                        Aabb2d::new([-1., -1.], [1., 1.]), //TODO: use `Aabb2d::new([0., 0.], size)` for pixel size rather than NDC?
+                                        rs.config.format,
+                                        size,
+                                    ));
+                                }
+                            }
+                            State::Ui(_) => self.state = State::Designer(DesignerState::default()),
                         }
                         return;
                     }
@@ -196,9 +222,7 @@ impl ApplicationHandler for App {
                                         None,
                                         WrapMode::PerWord,
                                         LineHeight::Metrics,
-                                        Align::Left,
-                                        0.,
-                                        0.,
+                                        Align::Start,
                                     ),
                                     TextStyle::new()
                                         .with_fill(Some([1., 1., 1., 1.]))
@@ -214,9 +238,7 @@ impl ApplicationHandler for App {
                                         None,
                                         WrapMode::PerWord,
                                         LineHeight::Metrics,
-                                        Align::Left,
-                                        0.,
-                                        0.,
+                                        Align::Start,
                                     ),
                                     TextStyle::new()
                                         .with_fill(Some([1., 1., 1., 1.]))
@@ -233,9 +255,7 @@ impl ApplicationHandler for App {
                                         None,
                                         WrapMode::PerWord,
                                         LineHeight::Metrics,
-                                        Align::Left,
-                                        0.,
-                                        0.,
+                                        Align::Start,
                                     ),
                                     TextStyle::new()
                                         .with_fill(Some([1., 1., 1., 1.]))
@@ -252,9 +272,7 @@ impl ApplicationHandler for App {
                                         Some(0.45),
                                         WrapMode::PerChar,
                                         LineHeight::Metrics,
-                                        Align::Left,
-                                        -0.075,
-                                        0.,
+                                        Align::Start,
                                     ),
                                     TextStyle::new()
                                         .with_fill(Some([1., 0.5, 0.5, 1.]))
@@ -272,9 +290,7 @@ impl ApplicationHandler for App {
                                         Some(0.45),
                                         WrapMode::PerWord,
                                         LineHeight::Metrics,
-                                        Align::Left,
-                                        0.,
-                                        -0.065,
+                                        Align::Start,
                                     ),
                                     TextStyle::new()
                                         .with_fill(Some([1., 0.5, 0.5, 1.]))
@@ -289,6 +305,20 @@ impl ApplicationHandler for App {
                         );
                     }
                 }
+                State::Ui(state) => {
+                    if let Some(rs) = &self.render_state {
+                        let surface_texture = match rs.surface.get_current_texture() {
+                            wgpu::CurrentSurfaceTexture::Success(t)
+                            | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+                            _ => return,
+                        };
+                        let view = surface_texture.texture.create_view(&Default::default());
+                        let mut encoder = rs.device.create_command_encoder(&Default::default());
+                        state.render(&view, &mut encoder);
+                        rs.queue.submit(Some(encoder.finish()));
+                        rs.queue.present(surface_texture);
+                    }
+                }
             },
             WindowEvent::Focused(focused) => {
                 if let Some(window) = &self.window {
@@ -301,6 +331,7 @@ impl ApplicationHandler for App {
             State::Designer(state) => state.window_event(event),
             State::Showcase(state) => state.window_event(event),
             State::Text => {}
+            State::Ui(state) => state.window_event(event),
         }
     }
 }

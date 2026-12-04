@@ -1,4 +1,7 @@
-use crate::vec::{Vec2, Vec4};
+use crate::{
+    eq_hash_f32::EqHashf32,
+    vec::{Vec2, Vec4},
+};
 
 pub const SDF_PRIM_SIZE: usize = std::mem::size_of::<Sdf2dPrim>();
 
@@ -9,20 +12,20 @@ pub const SDF_PRIM_SIZE: usize = std::mem::size_of::<Sdf2dPrim>();
 /// meaning of each slot is documented on the corresponding constructor. Color is
 /// packed as RGBA8 to keep the struct at 64 bytes.
 #[repr(C, align(16))]
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "gpu", derive(bytemuck::Pod, bytemuck::Zeroable,))]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Sdf2dPrim {
     a: Vec2,           // 8:  0 -7
     b: Vec2,           // 8:  8 -15
     c: Vec2,           // 8:  16-23
-    radius: f32,       // 4:  24-27
-    aux: f32,          // 4:  28-31
+    radius: EqHashf32, // 4:  24-27
+    aux: EqHashf32,    // 4:  28-31
     aux_2: u32,        // 4:  32-35
     kind: u32,         // 4:  36-39
     color: u32,        // 4:  40-43 (RGBA8 fill)
     stroke_color: u32, // 4: 44-47 (RGBA8 stroke)
-    m_inv: [f32; 4],   // 16: 48-63
+    m_inv: Vec4,       // 16: 48-63
 }
 
 #[inline]
@@ -82,18 +85,19 @@ impl Sdf2dPrim {
         aux: f32,
         aux_2: u32,
         kind: u32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
+        let m_inv = m_inv.into();
         let fill_color = fill_color.into();
         let stroke_color = stroke_color.into();
         Self {
             a: a.into(),
             b: b.into(),
             c: c.into(),
-            radius,
-            aux,
+            radius: EqHashf32::new(radius),
+            aux: EqHashf32::new(aux),
             aux_2,
             kind,
             color: pack_color(fill_color),
@@ -105,7 +109,7 @@ impl Sdf2dPrim {
     pub fn circle(
         center: impl Into<Vec2>,
         radius: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -127,7 +131,7 @@ impl Sdf2dPrim {
         origin: impl Into<Vec2>,
         length: f32,
         radius: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -148,7 +152,7 @@ impl Sdf2dPrim {
     pub fn rect(
         center: impl Into<Vec2>,
         half_size: impl Into<Vec2>,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -170,7 +174,7 @@ impl Sdf2dPrim {
     pub fn ellipse(
         center: impl Into<Vec2>,
         ab: impl Into<Vec2>,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -195,7 +199,7 @@ impl Sdf2dPrim {
         length: f32,
         origin_radius: f32,
         tip_radius: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -219,7 +223,7 @@ impl Sdf2dPrim {
         center: impl Into<Vec2>,
         half_size: impl Into<Vec2>,
         corner_radii: Vec4,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -242,7 +246,7 @@ impl Sdf2dPrim {
         center: impl Into<Vec2>,
         half_size: impl Into<Vec2>,
         chamfers: Vec4,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -264,7 +268,7 @@ impl Sdf2dPrim {
     pub fn rhombus(
         center: impl Into<Vec2>,
         half_size: impl Into<Vec2>,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -287,7 +291,7 @@ impl Sdf2dPrim {
         bottom_radius: f32,
         top_radius: f32,
         half_height: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -310,7 +314,7 @@ impl Sdf2dPrim {
         width: f32,
         height: f32,
         skew: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -333,7 +337,7 @@ impl Sdf2dPrim {
         p0: impl Into<Vec2>,
         p1: impl Into<Vec2>,
         p2: impl Into<Vec2>,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -355,7 +359,7 @@ impl Sdf2dPrim {
     pub fn equ_triangle(
         center: impl Into<Vec2>,
         radius: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -379,7 +383,7 @@ impl Sdf2dPrim {
         center: impl Into<Vec2>,
         height: f32,
         half_base: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -401,7 +405,7 @@ impl Sdf2dPrim {
         center: impl Into<Vec2>,
         radius: f32,
         kind: u32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -422,7 +426,7 @@ impl Sdf2dPrim {
     pub fn pentagon(
         center: impl Into<Vec2>,
         radius: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -439,7 +443,7 @@ impl Sdf2dPrim {
     pub fn hexagon(
         center: impl Into<Vec2>,
         radius: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -456,7 +460,7 @@ impl Sdf2dPrim {
     pub fn octogon(
         center: impl Into<Vec2>,
         radius: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -473,7 +477,7 @@ impl Sdf2dPrim {
     pub fn pentagram(
         center: impl Into<Vec2>,
         radius: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -490,7 +494,7 @@ impl Sdf2dPrim {
     pub fn hexagram(
         center: impl Into<Vec2>,
         radius: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -511,7 +515,7 @@ impl Sdf2dPrim {
         outer_radius: f32,
         inner_radius_factor: f32,
         point_count: u32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -534,7 +538,7 @@ impl Sdf2dPrim {
         center: impl Into<Vec2>,
         open_angle: impl Into<Vec2>,
         radius: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -556,7 +560,7 @@ impl Sdf2dPrim {
         center: impl Into<Vec2>,
         radius: f32,
         cut_height: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -580,7 +584,7 @@ impl Sdf2dPrim {
         open_angle: impl Into<Vec2>,
         radius: f32,
         thickness: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -603,7 +607,7 @@ impl Sdf2dPrim {
         normal: impl Into<Vec2>,
         radius: f32,
         thickness: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -628,7 +632,7 @@ impl Sdf2dPrim {
         open_angle: impl Into<Vec2>,
         radius: f32,
         thickness: impl Into<Vec2>,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -650,7 +654,7 @@ impl Sdf2dPrim {
         center: impl Into<Vec2>,
         width: f32,
         height: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -673,7 +677,7 @@ impl Sdf2dPrim {
         center_distance: f32,
         outer_radius: f32,
         inner_radius: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -699,7 +703,7 @@ impl Sdf2dPrim {
         top_radius: f32,
         bottom_radius: f32,
         bulge: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -719,7 +723,7 @@ impl Sdf2dPrim {
 
     pub fn heart(
         center: impl Into<Vec2>,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -741,7 +745,7 @@ impl Sdf2dPrim {
         center: impl Into<Vec2>,
         thickness: f32,
         corner_radius: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -763,7 +767,7 @@ impl Sdf2dPrim {
         center: impl Into<Vec2>,
         arm_half_extent: impl Into<Vec2>,
         corner_radius: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -784,7 +788,7 @@ impl Sdf2dPrim {
     pub fn circle_cross(
         center: impl Into<Vec2>,
         arm_extent: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -805,7 +809,7 @@ impl Sdf2dPrim {
     pub fn blobby_cross(
         center: impl Into<Vec2>,
         half_extent: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -826,7 +830,7 @@ impl Sdf2dPrim {
     pub fn parabola(
         center: impl Into<Vec2>,
         curvature: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -848,7 +852,7 @@ impl Sdf2dPrim {
         center: impl Into<Vec2>,
         half_width: f32,
         height: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -870,7 +874,7 @@ impl Sdf2dPrim {
         center: impl Into<Vec2>,
         curvature: f32,
         half_length: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -893,7 +897,7 @@ impl Sdf2dPrim {
         point_a: impl Into<Vec2>,
         point_b: impl Into<Vec2>,
         point_c: impl Into<Vec2>,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -914,7 +918,7 @@ impl Sdf2dPrim {
 
     pub fn quadratic_circle(
         center: impl Into<Vec2>,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -935,7 +939,7 @@ impl Sdf2dPrim {
     pub fn tunnel(
         center: impl Into<Vec2>,
         half_extents: impl Into<Vec2>,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -957,7 +961,7 @@ impl Sdf2dPrim {
         center: impl Into<Vec2>,
         step_size: impl Into<Vec2>,
         count: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {
@@ -979,7 +983,7 @@ impl Sdf2dPrim {
         center: impl Into<Vec2>,
         wave_angle: f32,
         radius: f32,
-        m_inv: [f32; 4],
+        m_inv: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         stroke_color: impl Into<Vec4>,
     ) -> Self {

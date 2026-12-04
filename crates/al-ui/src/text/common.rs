@@ -1,4 +1,10 @@
 #![allow(unused)]
+use crate::common::Align;
+use al_math::{
+    aabb::Aabb2d,
+    vec::{Vec2, Vec4},
+    EqHashf32,
+};
 use std::{collections::HashMap, path::PathBuf};
 
 pub const EFFECT_UNDERLINE: u32 = 1;
@@ -105,105 +111,105 @@ impl TextInstance {
 }
 
 #[repr(C, align(16))]
-#[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct TextQuad {
-    min: [f32; 2],
-    max: [f32; 2],
-    uv_min: [f32; 2],
-    uv_max: [f32; 2],
-    color: [f32; 4],
-    px_range: f32,
-    baseline_y: f32,
-    midline_y: f32,
+    min: Vec2,
+    max: Vec2,
+    uv_min: Vec2,
+    uv_max: Vec2,
+    color: Vec4,
+    px_range: EqHashf32,
+    baseline_y: EqHashf32,
+    midline_y: EqHashf32,
     effects: u32,
 }
 
 impl TextQuad {
     pub fn new(
-        min: [f32; 2],
-        max: [f32; 2],
-        uv_min: [f32; 2],
-        uv_max: [f32; 2],
-        color: [f32; 4],
+        min: impl Into<Vec2>,
+        max: impl Into<Vec2>,
+        uv_min: impl Into<Vec2>,
+        uv_max: impl Into<Vec2>,
+        color: impl Into<Vec4>,
         px_range: f32,
         baseline_y: f32,
         midline_y: f32,
         effects: u32,
     ) -> Self {
         Self {
-            min,
-            max,
-            uv_min,
-            uv_max,
-            color,
-            px_range,
-            baseline_y,
-            midline_y,
+            min: min.into(),
+            max: max.into(),
+            uv_min: uv_min.into(),
+            uv_max: uv_max.into(),
+            color: color.into(),
+            px_range: EqHashf32::new(px_range),
+            baseline_y: EqHashf32::new(baseline_y),
+            midline_y: EqHashf32::new(midline_y),
             effects,
         }
     }
 
-    pub fn min(&self) -> [f32; 2] {
+    pub fn min(&self) -> Vec2 {
         self.min
     }
 
-    pub fn min_mut<F: Fn(&mut [f32; 2])>(&mut self, f: F) {
+    pub fn min_mut<F: Fn(&mut Vec2)>(&mut self, f: F) {
         f(&mut self.min)
     }
 
-    pub fn max(&self) -> [f32; 2] {
+    pub fn max(&self) -> Vec2 {
         self.max
     }
 
-    pub fn max_mut<F: Fn(&mut [f32; 2])>(&mut self, f: F) {
+    pub fn max_mut<F: Fn(&mut Vec2)>(&mut self, f: F) {
         f(&mut self.max)
     }
 
-    pub fn uv_min(&self) -> [f32; 2] {
+    pub fn uv_min(&self) -> Vec2 {
         self.uv_min
     }
 
-    pub fn uv_min_mut<F: Fn(&mut [f32; 2])>(&mut self, f: F) {
+    pub fn uv_min_mut<F: Fn(&mut Vec2)>(&mut self, f: F) {
         f(&mut self.uv_min)
     }
 
-    pub fn uv_max(&self) -> [f32; 2] {
+    pub fn uv_max(&self) -> Vec2 {
         self.uv_max
     }
 
-    pub fn uv_max_mut<F: Fn(&mut [f32; 2])>(&mut self, f: F) {
+    pub fn uv_max_mut<F: Fn(&mut Vec2)>(&mut self, f: F) {
         f(&mut self.uv_max)
     }
 
-    pub fn color(&self) -> [f32; 4] {
+    pub fn color(&self) -> Vec4 {
         self.color
     }
 
-    pub fn color_mut<F: Fn(&mut [f32; 4])>(&mut self, f: F) {
+    pub fn color_mut<F: Fn(&mut Vec4)>(&mut self, f: F) {
         f(&mut self.color)
     }
 
-    pub fn px_range(&self) -> f32 {
+    pub fn px_range(&self) -> EqHashf32 {
         self.px_range
     }
 
-    pub fn px_range_mut<F: Fn(f32) -> f32>(&mut self, f: F) {
+    pub fn px_range_mut<F: Fn(EqHashf32) -> EqHashf32>(&mut self, f: F) {
         self.px_range = f(self.px_range)
     }
 
-    pub fn baseline_y(&self) -> f32 {
+    pub fn baseline_y(&self) -> EqHashf32 {
         self.baseline_y
     }
 
-    pub fn baseline_y_mut<F: Fn(f32) -> f32>(&mut self, f: F) {
+    pub fn baseline_y_mut<F: Fn(EqHashf32) -> EqHashf32>(&mut self, f: F) {
         self.baseline_y = f(self.baseline_y)
     }
 
-    pub fn midline_y(&self) -> f32 {
+    pub fn midline_y(&self) -> EqHashf32 {
         self.midline_y
     }
 
-    pub fn midline_y_mut<F: Fn(f32) -> f32>(&mut self, f: F) {
+    pub fn midline_y_mut<F: Fn(EqHashf32) -> EqHashf32>(&mut self, f: F) {
         self.midline_y = f(self.midline_y)
     }
 
@@ -586,8 +592,6 @@ pub struct ShapeOptions {
     wrap: WrapMode,
     line_height: LineHeight,
     align: Align,
-    baseline_offset: f32,
-    midline_offset: f32,
 }
 
 impl ShapeOptions {
@@ -597,8 +601,6 @@ impl ShapeOptions {
         wrap: WrapMode,
         line_height: LineHeight,
         align: Align,
-        baseline_offset: f32,
-        midline_offset: f32,
     ) -> Self {
         Self {
             size_ndc,
@@ -606,8 +608,6 @@ impl ShapeOptions {
             wrap,
             line_height,
             align,
-            baseline_offset,
-            midline_offset,
         }
     }
 
@@ -650,38 +650,14 @@ impl ShapeOptions {
     pub fn align_mut<F: Fn(Align) -> Align>(&mut self, f: F) {
         self.align = f(self.align);
     }
-
-    pub fn baseline_offset(&self) -> f32 {
-        self.baseline_offset
-    }
-
-    pub fn baseline_offset_mut<F: Fn(f32) -> f32>(&mut self, f: F) {
-        self.baseline_offset = f(self.baseline_offset);
-    }
-
-    pub fn midline_offset(&self) -> f32 {
-        self.midline_offset
-    }
-
-    pub fn midline_offset_mut<F: Fn(f32) -> f32>(&mut self, f: F) {
-        self.midline_offset = f(self.midline_offset);
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-pub enum Align {
-    #[default]
-    Left,
-    Center,
-    Right,
 }
 
 /// A shaped, laid-out text — reusable across frames.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ShapedText {
     quads: Vec<TextQuad>,
     effects: Vec<TextEffect>,
-    bounds: [f32; 4],
+    bounds: Aabb2d,
     line_count: usize,
     atlas: AtlasHandle,
 }
@@ -690,7 +666,7 @@ impl ShapedText {
     pub fn new(
         quads: Vec<TextQuad>,
         effects: Vec<TextEffect>,
-        bounds: [f32; 4],
+        bounds: Aabb2d,
         line_count: usize,
         atlas: AtlasHandle,
     ) -> Self {
@@ -711,7 +687,7 @@ impl ShapedText {
         &self.effects
     }
 
-    pub fn bounds(&self) -> [f32; 4] {
+    pub fn bounds(&self) -> Aabb2d {
         self.bounds
     }
 
@@ -726,29 +702,29 @@ impl ShapedText {
 
 // ----- Text Style -----
 #[repr(C, align(16))]
-#[derive(Clone, Copy, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct TextEffect {
-    outline_color: [f32; 4],
-    glow_color: [f32; 4],
-    gradient_color: [f32; 4],
-    strike_color: [f32; 4],
-    underline_color: [f32; 4],
-    highlight_color: [f32; 4],
-    outline_width: f32,
-    glow_width: f32,
-    underline_thickness: f32,
-    strike_thickness: f32,
+    outline_color: Vec4,
+    glow_color: Vec4,
+    gradient_color: Vec4,
+    strike_color: Vec4,
+    underline_color: Vec4,
+    highlight_color: Vec4,
+    outline_width: EqHashf32,
+    glow_width: EqHashf32,
+    underline_thickness: EqHashf32,
+    strike_thickness: EqHashf32,
     //REVIEW: this is unused, whole glyph quad highlights
-    highlight_thickness: f32,
-    bold_width: f32,
-    skew: f32,
-    glyph_wave_amp: f32,
-    glyph_wave_freq: f32,
-    glyph_wave_speed: f32,
-    style_wave_amp: f32,
-    style_wave_freq: f32,
-    style_wave_speed: f32,
-    _pad: [f32; 3],
+    highlight_thickness: EqHashf32,
+    bold_width: EqHashf32,
+    skew: EqHashf32,
+    glyph_wave_amp: EqHashf32,
+    glyph_wave_freq: EqHashf32,
+    glyph_wave_speed: EqHashf32,
+    style_wave_amp: EqHashf32,
+    style_wave_freq: EqHashf32,
+    style_wave_speed: EqHashf32,
+    _pad: [EqHashf32; 3],
 }
 
 impl TextEffect {
@@ -809,60 +785,60 @@ impl TextEffect {
         self.style_wave_speed = spec.speed;
     }
 
-    pub fn with_highlight_color(&mut self, color: [f32; 4]) {
+    pub fn with_highlight_color(&mut self, color: Vec4) {
         self.highlight_color = color;
     }
 
-    pub fn with_highlight_thickness(&mut self, thickness: f32) {
+    pub fn with_highlight_thickness(&mut self, thickness: EqHashf32) {
         self.highlight_thickness = thickness;
     }
 
-    pub fn with_strikethrough_color(&mut self, color: [f32; 4]) {
+    pub fn with_strikethrough_color(&mut self, color: Vec4) {
         self.strike_color = color;
     }
 
-    pub fn with_strikethrough_thickness(&mut self, thickness: f32) {
+    pub fn with_strikethrough_thickness(&mut self, thickness: EqHashf32) {
         self.strike_thickness = thickness;
     }
 
-    pub fn with_underline_color(&mut self, color: [f32; 4]) {
+    pub fn with_underline_color(&mut self, color: Vec4) {
         self.underline_color = color;
     }
 
-    pub fn with_underline_thickness(&mut self, thickness: f32) {
+    pub fn with_underline_thickness(&mut self, thickness: EqHashf32) {
         self.underline_thickness = thickness;
     }
 
-    pub fn with_bold_width(&mut self, width: f32) {
+    pub fn with_bold_width(&mut self, width: EqHashf32) {
         self.bold_width = width;
     }
 
-    pub fn with_italics(&mut self, skew: f32) {
+    pub fn with_italics(&mut self, skew: EqHashf32) {
         self.skew = skew;
     }
 
-    pub fn with_gradient(&mut self, color: [f32; 4]) {
+    pub fn with_gradient(&mut self, color: Vec4) {
         self.gradient_color = color;
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct TextStyle {
-    color: [f32; 4],
+    color: Option<Vec4>,
     effects: u32,
     outline: Option<OutlineSpec>,
     glow: Option<GlowSpec>,
     glyph_wave: Option<WaveSpec>,
     style_wave: Option<WaveSpec>,
-    highlight_color: Option<[f32; 4]>,
-    highlight_thickness: Option<f32>,
-    strikethrough_color: Option<[f32; 4]>,
-    strikethrough_thickness: Option<f32>,
-    underline_color: Option<[f32; 4]>,
-    underline_thickness: Option<f32>,
-    bold_width: Option<f32>,
-    skew: Option<f32>,
-    gradient: Option<[f32; 4]>,
+    highlight_color: Option<Vec4>,
+    highlight_thickness: Option<EqHashf32>,
+    strikethrough_color: Option<Vec4>,
+    strikethrough_thickness: Option<EqHashf32>,
+    underline_color: Option<Vec4>,
+    underline_thickness: Option<EqHashf32>,
+    bold_width: Option<EqHashf32>,
+    skew: Option<EqHashf32>,
+    gradient: Option<Vec4>,
 }
 
 impl TextStyle {
@@ -870,13 +846,13 @@ impl TextStyle {
         Self::default()
     }
 
-    pub fn with_fill(mut self, color: Option<[f32; 4]>) -> Self {
+    pub fn with_fill(mut self, color: Option<impl Into<Vec4>>) -> Self {
         if color.is_some() {
             self.effects |= EFFECT_FILL;
         } else {
             self.effects &= !EFFECT_FILL;
         }
-        self.color = color.unwrap_or_default();
+        self.color = color.map(Into::into);
         self
     }
 
@@ -920,13 +896,13 @@ impl TextStyle {
         self
     }
 
-    pub fn with_highlight_color(mut self, color: Option<[f32; 4]>) -> Self {
+    pub fn with_highlight_color(mut self, color: Option<impl Into<Vec4>>) -> Self {
         if color.is_some() {
             self.effects |= EFFECT_HIGHLIGHT;
         } else {
             self.effects &= !EFFECT_HIGHLIGHT;
         }
-        self.highlight_color = color;
+        self.highlight_color = color.map(Into::into);
         self
     }
 
@@ -936,17 +912,17 @@ impl TextStyle {
         } else {
             self.effects &= !EFFECT_HIGHLIGHT;
         }
-        self.highlight_thickness = thickness;
+        self.highlight_thickness = thickness.map(EqHashf32::new);
         self
     }
 
-    pub fn with_underline_color(mut self, color: Option<[f32; 4]>) -> Self {
+    pub fn with_underline_color(mut self, color: Option<impl Into<Vec4>>) -> Self {
         if color.is_some() {
             self.effects |= EFFECT_UNDERLINE;
         } else {
             self.effects &= !EFFECT_UNDERLINE;
         }
-        self.underline_color = color;
+        self.underline_color = color.map(Into::into);
         self
     }
 
@@ -956,17 +932,17 @@ impl TextStyle {
         } else {
             self.effects &= !EFFECT_UNDERLINE;
         }
-        self.underline_thickness = thickness;
+        self.underline_thickness = thickness.map(EqHashf32::new);
         self
     }
 
-    pub fn with_strikethrough_color(mut self, color: Option<[f32; 4]>) -> Self {
+    pub fn with_strikethrough_color(mut self, color: Option<impl Into<Vec4>>) -> Self {
         if color.is_some() {
             self.effects |= EFFECT_STRIKE;
         } else {
             self.effects &= !EFFECT_STRIKE;
         }
-        self.strikethrough_color = color;
+        self.strikethrough_color = color.map(Into::into);
         self
     }
 
@@ -976,7 +952,7 @@ impl TextStyle {
         } else {
             self.effects &= !EFFECT_STRIKE;
         }
-        self.strikethrough_thickness = thickness;
+        self.strikethrough_thickness = thickness.map(EqHashf32::new);
         self
     }
 
@@ -986,7 +962,7 @@ impl TextStyle {
         } else {
             self.effects &= !EFFECT_BOLD;
         }
-        self.bold_width = bold_width;
+        self.bold_width = bold_width.map(EqHashf32::new);
         self
     }
 
@@ -996,21 +972,21 @@ impl TextStyle {
         } else {
             self.effects &= !EFFECT_ITALIC;
         }
-        self.skew = skew;
+        self.skew = skew.map(EqHashf32::new);
         self
     }
 
-    pub fn with_gradient(mut self, color: Option<[f32; 4]>) -> Self {
+    pub fn with_gradient(mut self, color: Option<impl Into<Vec4>>) -> Self {
         if color.is_some() {
             self.effects |= EFFECT_GRADIENT;
         } else {
             self.effects &= !EFFECT_GRADIENT;
         }
-        self.gradient = color;
+        self.gradient = color.map(Into::into);
         self
     }
 
-    pub fn color(&self) -> [f32; 4] {
+    pub fn color(&self) -> Option<Vec4> {
         self.color
     }
 
@@ -1034,110 +1010,116 @@ impl TextStyle {
         &self.style_wave
     }
 
-    pub fn highlight_color(&self) -> Option<[f32; 4]> {
+    pub fn highlight_color(&self) -> Option<Vec4> {
         self.highlight_color
     }
 
-    pub fn highlight_thickness(&self) -> Option<f32> {
+    pub fn highlight_thickness(&self) -> Option<EqHashf32> {
         self.highlight_thickness
     }
 
-    pub fn strikethrough_color(&self) -> Option<[f32; 4]> {
+    pub fn strikethrough_color(&self) -> Option<Vec4> {
         self.strikethrough_color
     }
 
-    pub fn strikethrough_thickness(&self) -> Option<f32> {
+    pub fn strikethrough_thickness(&self) -> Option<EqHashf32> {
         self.strikethrough_thickness
     }
 
-    pub fn underline_color(&self) -> Option<[f32; 4]> {
+    pub fn underline_color(&self) -> Option<Vec4> {
         self.underline_color
     }
 
-    pub fn underline_thickness(&self) -> Option<f32> {
+    pub fn underline_thickness(&self) -> Option<EqHashf32> {
         self.underline_thickness
     }
 
-    pub fn bold_width(&self) -> Option<f32> {
+    pub fn bold_width(&self) -> Option<EqHashf32> {
         self.bold_width
     }
 
-    pub fn italic_skew(&self) -> Option<f32> {
+    pub fn italic_skew(&self) -> Option<EqHashf32> {
         self.skew
     }
 
-    pub fn gradient(&self) -> Option<[f32; 4]> {
+    pub fn gradient(&self) -> Option<Vec4> {
         self.gradient
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct OutlineSpec {
-    color: [f32; 4],
-    width_px: f32,
+    color: Vec4,
+    width_px: EqHashf32,
 }
 
 impl OutlineSpec {
-    pub fn new(color: [f32; 4], width_px: f32) -> Self {
-        Self { color, width_px }
+    pub fn new(color: impl Into<Vec4>, width_px: f32) -> Self {
+        Self {
+            color: color.into(),
+            width_px: EqHashf32::new(width_px),
+        }
     }
 
-    pub fn color(&self) -> [f32; 4] {
+    pub fn color(&self) -> Vec4 {
         self.color
     }
 
-    pub fn width_px(&self) -> f32 {
+    pub fn width_px(&self) -> EqHashf32 {
         self.width_px
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct GlowSpec {
-    color: [f32; 4],
-    width_px: f32,
+    color: Vec4,
+    width_px: EqHashf32,
 }
 
 impl GlowSpec {
-    pub fn new(color: [f32; 4], width_px: f32) -> Self {
-        Self { color, width_px }
+    pub fn new(color: impl Into<Vec4>, width_px: f32) -> Self {
+        Self {
+            color: color.into(),
+            width_px: EqHashf32::new(width_px),
+        }
     }
 
-    pub fn color(&self) -> [f32; 4] {
+    pub fn color(&self) -> Vec4 {
         self.color
     }
 
-    pub fn width_px(&self) -> f32 {
+    pub fn width_px(&self) -> EqHashf32 {
         self.width_px
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct WaveSpec {
     /// in NDC units
-    amplitude_n: f32,
+    amplitude_n: EqHashf32,
     /// cycles per NDC unit
-    frequency: f32,
-    speed: f32,
+    frequency: EqHashf32,
+    speed: EqHashf32,
 }
 
 impl WaveSpec {
     pub fn new(amplitude_n: f32, frequency: f32, speed: f32) -> Self {
         Self {
-            amplitude_n,
-            frequency,
-            speed,
+            amplitude_n: EqHashf32::new(amplitude_n),
+            frequency: EqHashf32::new(frequency),
+            speed: EqHashf32::new(speed),
         }
     }
 
-    pub fn amplitude_n(&self) -> f32 {
+    pub fn amplitude_n(&self) -> EqHashf32 {
         self.amplitude_n
     }
 
-    pub fn frequency(&self) -> f32 {
+    pub fn frequency(&self) -> EqHashf32 {
         self.frequency
     }
 
-    pub fn speed(&self) -> f32 {
+    pub fn speed(&self) -> EqHashf32 {
         self.speed
     }
 }

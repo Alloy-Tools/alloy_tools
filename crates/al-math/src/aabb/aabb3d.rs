@@ -35,6 +35,11 @@ impl Aabb3d {
         aabb
     }
 
+    #[inline]
+    pub fn set_size(&mut self, size: Vec3) {
+        self.max = self.min + size;
+    }
+
     /// Expands the bounding box to enclose the given point.
     #[inline]
     pub fn grow(&mut self, point: Vec3) {

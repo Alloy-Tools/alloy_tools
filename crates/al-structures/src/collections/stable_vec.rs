@@ -8,8 +8,9 @@ pub type Generation = u64;
 /// the index and the generation match the current state.
 /// This prevents use‑after‑free bugs even when indices are
 /// recycled.
+//REVIEW: Add `PartialOrd` and `Ord`
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct GenerationKey {
     index: usize,
     generation: Generation,

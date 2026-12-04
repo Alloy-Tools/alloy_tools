@@ -21,6 +21,10 @@ macro_rules! define_vec_impls {
                 $($field: 1.0,)+
                 $($pad: 0.0,)?
             };
+            pub const INF: Self = Self {
+                $($field: f32::INFINITY,)+
+                $($pad: 0.0,)?
+            };
 
             #[inline(always)]
             pub fn new($($field: f32),+) -> Self {

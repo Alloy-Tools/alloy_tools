@@ -9,8 +9,11 @@ pub struct Aabb2d {
 
 impl Aabb2d {
     #[inline]
-    pub fn new(min: Vec2, max: Vec2) -> Self {
-        Self { min, max }
+    pub fn new(min: impl Into<Vec2>, max: impl Into<Vec2>) -> Self {
+        Self {
+            min: min.into(),
+            max: max.into(),
+        }
     }
 
     #[inline]
@@ -33,6 +36,11 @@ impl Aabb2d {
             aabb.grow(point);
         }
         aabb
+    }
+
+    #[inline]
+    pub fn set_size(&mut self, size: Vec2) {
+        self.max = self.min + size;
     }
 
     /// Expands the bounding box to enclose the given point.

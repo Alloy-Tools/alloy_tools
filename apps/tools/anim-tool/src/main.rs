@@ -4,6 +4,7 @@ mod common_state;
 mod designer_state;
 pub mod render;
 mod showcase_state;
+mod ui_state;
 
 fn block_on<F: std::future::Future>(future: F) -> F::Output {
     pollster::block_on(future)

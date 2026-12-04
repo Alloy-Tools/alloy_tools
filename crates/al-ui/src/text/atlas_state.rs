@@ -1,10 +1,13 @@
+use al_math::{aabb::Aabb2d, EqHashf32};
+
 use super::{
     atlas_generator::{build_atlas, save_atlas_png, AtlasGenConfig},
     common::{
-        Align, AtlasHandle, FontAtlas, FontEntry, FontError, FontHandle, FontSpec, LineHeight,
+        AtlasHandle, FontAtlas, FontEntry, FontError, FontHandle, FontSpec, LineHeight,
         ShapeOptions, ShapedText, TextEffect, TextQuad, WrapMode,
     },
 };
+use crate::common::Align;
 
 pub struct AtlasState {
     device: wgpu::Device,
@@ -150,12 +153,11 @@ impl AtlasState {
         };
         let em_size = metrics.em_size();
         let mut effect = TextEffect::new();
-        effect.with_underline_thickness(metrics.underline_size_n() * scale);
-        effect.with_strikethrough_thickness(metrics.strikethrough_size_n() * scale);
+        effect.with_underline_thickness(EqHashf32::new(metrics.underline_size_n() * scale));
+        effect.with_strikethrough_thickness(EqHashf32::new(metrics.strikethrough_size_n() * scale));
         let mw = options.max_width().unwrap_or(f32::INFINITY);
-        let baseline_offset = (ascent_n * scale) + options.baseline_offset();
-        let midline_offset =
-            (baseline_offset - metrics.cap_height_n() * scale * 0.5) + options.midline_offset();
+        let baseline_offset = ascent_n * scale;
+        let midline_offset = baseline_offset - metrics.cap_height_n() * scale * 0.5;
 
         let mut quads = Vec::new();
         let mut effects = Vec::new();
@@ -190,7 +192,7 @@ impl AtlasState {
                 let qh = (info.quad_size[1] / em_size) * scale;
 
                 let min_x = cursor_x + bx;
-                let min_y = cursor_y + by;
+                let min_y = cursor_y + by + baseline_offset;
 
                 quads.push(TextQuad::new(
                     [min_x, min_y],
@@ -211,7 +213,7 @@ impl AtlasState {
         }
 
         match options.align() {
-            Align::Left => {}
+            Align::Start => {}
             Align::Center => {
                 let dx = max_x * 0.5;
                 for q in &mut quads {
@@ -219,18 +221,21 @@ impl AtlasState {
                     q.max_mut(|max| max[0] -= dx);
                 }
             }
-            Align::Right => {
+            Align::End => {
                 for q in &mut quads {
                     q.min_mut(|min| min[0] -= max_x);
                     q.max_mut(|max| max[0] -= max_x);
                 }
+            }
+            Align::Stretch => {
+                todo!() //TODO: stretch to space
             }
         }
 
         Ok(ShapedText::new(
             quads,
             effects,
-            [0., 0., max_x, line_count as f32 * line_h],
+            Aabb2d::new([0., 0.], [max_x, line_count as f32 * line_h]),
             line_count,
             font.atlas(),
         ))
@@ -254,12 +259,11 @@ impl AtlasState {
         };
         let em_size = metrics.em_size();
         let mut effect = TextEffect::new();
-        effect.with_underline_thickness(metrics.underline_size_n() * scale);
-        effect.with_strikethrough_thickness(metrics.strikethrough_size_n() * scale);
+        effect.with_underline_thickness(EqHashf32::new(metrics.underline_size_n() * scale));
+        effect.with_strikethrough_thickness(EqHashf32::new(metrics.strikethrough_size_n() * scale));
         let mw = options.max_width().unwrap_or(f32::INFINITY);
-        let baseline_offset = (ascent_n * scale) + options.baseline_offset();
-        let midline_offset =
-            (baseline_offset - metrics.cap_height_n() * scale * 0.5) + options.midline_offset();
+        let baseline_offset = ascent_n * scale;
+        let midline_offset = baseline_offset - metrics.cap_height_n() * scale * 0.5;
 
         let mut quads = Vec::new();
         let mut effects = Vec::new();
@@ -270,7 +274,6 @@ impl AtlasState {
 
         let mut words: Vec<&str> = Vec::new();
         let mut start = 0;
-        // TODO: Should this use `chars()` rather than `as_bytes()`?
         let bytes = text.as_bytes();
         for (i, &b) in bytes.iter().enumerate() {
             if b == b' ' || b == b'\n' {
@@ -316,7 +319,7 @@ impl AtlasState {
                     let qh = (info.quad_size[1] / em_size) * scale;
 
                     let min_x = cursor_x + bx;
-                    let min_y = cursor_y + by;
+                    let min_y = cursor_y + by + baseline_offset;
 
                     let q = TextQuad::new(
                         [min_x, min_y],
@@ -344,7 +347,7 @@ impl AtlasState {
         }
 
         match options.align() {
-            Align::Left => {}
+            Align::Start => {}
             Align::Center => {
                 let dx = max_x * 0.5;
                 for q in &mut quads {
@@ -352,18 +355,21 @@ impl AtlasState {
                     q.max_mut(|max| max[0] -= dx);
                 }
             }
-            Align::Right => {
+            Align::End => {
                 for q in &mut quads {
                     q.min_mut(|min| min[0] -= max_x);
                     q.max_mut(|max| max[0] -= max_x);
                 }
+            }
+            Align::Stretch => {
+                todo!() //TODO: stretch to space
             }
         }
 
         Ok(ShapedText::new(
             quads,
             effects,
-            [0., 0., max_x, line_count as f32 * line_h],
+            Aabb2d::new([0., 0.], [max_x, line_count as f32 * line_h]),
             line_count,
             font.atlas(),
         ))

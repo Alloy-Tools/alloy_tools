@@ -1604,8 +1604,11 @@ impl RenderState {
                     Err(e) => eprintln!("Shape error: {:?}", e),
                 }
             }
-            self.text_renderer
-                .render(&self.queue, &self.atlases, &view, &mut encoder);
+            self.text_renderer.render(
+                &self.queue,
+                &self.atlases,
+                &mut self.text_renderer.start_pass(&view, &mut encoder),
+            );
         }
 
         // Draw cursor circle using SDF pipeline.

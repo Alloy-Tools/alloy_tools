@@ -51,7 +51,7 @@ impl TextBatcher {
             });
             nq.baseline_y_mut(|by| by + position[1]);
             nq.midline_y_mut(|my| my + position[1]);
-            nq.color_mut(|col| *col = style.color());
+            nq.color_mut(|col| *col = style.color().unwrap_or_default());
             nq.effects_mut(|_| style.effects());
             quads.push(nq);
             effects.push(e.from_style(*style));
@@ -78,7 +78,7 @@ impl TextRenderer {
     ) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("MTSDF Text Shader"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("sdf_text.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(super::MTSDF_TEXT_SHADER.into()),
         });
 
         let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -222,12 +222,34 @@ impl TextRenderer {
         &mut self.batcher
     }
 
+    pub fn start_pass<'a>(
+        &self,
+        view: &wgpu::TextureView,
+        encoder: &'a mut wgpu::CommandEncoder,
+    ) -> wgpu::RenderPass<'a> {
+        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("Text Pass"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        })
+    }
+
     pub fn render(
         &mut self,
         queue: &wgpu::Queue,
         atlases: &AtlasState,
-        view: &wgpu::TextureView,
-        encoder: &mut wgpu::CommandEncoder,
+        pass: &mut wgpu::RenderPass<'_>,
     ) {
         if self.batcher.quad_count() == 0 {
             return;
@@ -254,29 +276,15 @@ impl TextRenderer {
         queue.write_buffer(&self.quads_buffer, 0, bytemuck::cast_slice(&flat_quads));
         queue.write_buffer(&self.effects_buffer, 0, bytemuck::cast_slice(&flat_effects));
 
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("Text Pass"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-        pass.set_pipeline(&self.pipeline);
-        for (handle, range) in ranges {
-            let Some(atlas) = atlases.get(handle) else {
-                continue;
-            };
-            pass.set_bind_group(0, atlas.bind_group(), &[]);
-            pass.draw(0..6, range);
+        if !ranges.is_empty() {
+            pass.set_pipeline(&self.pipeline);
+            for (handle, range) in ranges {
+                let Some(atlas) = atlases.get(handle) else {
+                    continue;
+                };
+                pass.set_bind_group(0, atlas.bind_group(), &[]);
+                pass.draw(0..6, range);
+            }
         }
     }
 }

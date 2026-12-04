@@ -6,7 +6,13 @@ repository.workspace = true
 edition.workspace = true
 
 [dependencies]
+al-math = { path = "../al-math", features = ["sdf", "gpu"] }
+al-structures = { path = "../al-structures", features = [
+    "collections",
+    "traits",
+] }
 bytemuck = { version = "1.25.2", features = ["derive"] }
+winit = "0.30.5"
 wgpu = "30.0.1"
 image = "0.25"
 klyff_msdf = { version = "0.4", features = ["wgpu"] }
