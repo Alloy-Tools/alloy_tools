@@ -10,7 +10,7 @@ pub type Generation = u64;
 /// recycled.
 //REVIEW: Add `PartialOrd` and `Ord`
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct GenerationKey {
     index: usize,
     generation: Generation,

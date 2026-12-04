@@ -1,15 +1,44 @@
 use crate::ui::{
     event::{EventResult, UiEvent},
     renderer::{DirtyCheck, UiCommand},
-    tree::{NodeId, NodeView, UiNode},
+    tree::{NodeView, UiNode},
 };
 use al_math::{vec::Vec2, EqHashf32};
 use al_structures::traits::AsAny;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum WidgetAction {
-    ButtonClicked(NodeId),
-    SliderChanged(NodeId, EqHashf32),
+    ButtonClicked,
+    SliderChanged(EqHashf32),
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct OnEvent {
+    result: EventResult,
+    notify: bool,
+    action: Option<WidgetAction>,
+}
+
+impl OnEvent {
+    pub fn new(result: EventResult, notify: bool, action: Option<WidgetAction>) -> Self {
+        Self {
+            result,
+            notify,
+            action,
+        }
+    }
+
+    pub fn result(&self) -> EventResult {
+        self.result
+    }
+
+    pub fn notify(&self) -> bool {
+        self.notify
+    }
+
+    pub fn action(&self) -> Option<WidgetAction> {
+        self.action
+    }
 }
 
 pub trait Widget: std::fmt::Debug {
@@ -18,7 +47,7 @@ pub trait Widget: std::fmt::Debug {
     fn hit_test(&self, node: &UiNode, pos: Vec2) -> bool {
         node.aabb().contains(pos)
     }
-    fn on_event(&mut self, ev: &UiEvent, view: NodeView) -> (EventResult, bool);
+    fn on_event(&mut self, ev: &UiEvent, view: NodeView) -> OnEvent;
     fn update(&mut self, view: NodeView, commands: &mut Vec<UiCommand>);
 }
 

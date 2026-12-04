@@ -6,7 +6,7 @@ use crate::{
         event::{EventResult, UiEvent},
         renderer::{DirtyCheck, UiCommand},
         tree::{NodeView, UiNode},
-        widget::Widget,
+        widget::{OnEvent, Widget},
     },
 };
 use al_math::vec::{Vec2, Vec4};
@@ -116,39 +116,49 @@ impl Widget for Button {
         )
     }
 
-    fn on_event(&mut self, ev: &UiEvent, view: NodeView) -> (EventResult, bool) {
+    fn on_event(&mut self, ev: &UiEvent, view: NodeView) -> OnEvent {
         match ev {
             UiEvent::CursorEntered => {
                 self.set_hovered(true);
-                (EventResult::Ignored, true)
+                OnEvent::new(EventResult::Ignored, true, None)
             }
             UiEvent::CursorLeft => {
                 self.set_hovered(false);
                 self.set_pressed(false);
-                (EventResult::Ignored, true)
+                OnEvent::new(EventResult::Ignored, true, None)
             }
             UiEvent::PointerDown { button: 0, pos } => {
                 if view.aabb.contains(Vec2::from(*pos)) {
                     self.set_pressed(true);
                     if self.focus_on_click {
-                        (EventResult::Focus, true)
+                        OnEvent::new(EventResult::Focus, true, None)
                     } else {
-                        (EventResult::Captured, true)
+                        OnEvent::new(EventResult::Captured, true, None)
                     }
                 } else {
-                    (EventResult::Ignored, false)
+                    OnEvent::new(EventResult::Ignored, false, None)
                 }
             }
             UiEvent::PointerUp { button: 0, pos } => {
                 let was_pressed = self.pressed;
                 self.set_pressed(false);
-                if was_pressed && view.aabb.contains(Vec2::from(*pos)) {
-                    // TODO: emit a click action via a WidgetOutput struct
-                    eprintln!("Button pressed");
+                if was_pressed {
+                    if view.aabb.contains(Vec2::from(*pos)) {
+                        OnEvent::new(
+                            EventResult::Handled,
+                            true,
+                            Some(crate::ui::widget::WidgetAction::ButtonClicked),
+                        )
+                    } else {
+                        //REVIEW: Should this be `Ignored` instead since nothing used it?
+                        OnEvent::new(EventResult::Handled, true, None)
+                    }
+                } else {
+                    //REVIEW: Should this be `Ignored` instead since nothing used it?
+                    OnEvent::new(EventResult::Handled, false, None)
                 }
-                (EventResult::Handled, true)
             }
-            _ => (EventResult::Ignored, false),
+            _ => OnEvent::new(EventResult::Ignored, false, None),
         }
     }
 

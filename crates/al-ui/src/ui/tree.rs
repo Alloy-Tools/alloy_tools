@@ -4,13 +4,13 @@ use crate::{
         event::{EventResult, UiEvent},
         layout::{Constraint, Justify, LayoutKind, LayoutParams},
         renderer::UiCommand,
-        widget::WidgetBox,
+        widget::{WidgetAction, WidgetBox},
     },
 };
 use al_math::{aabb::Aabb2d, vec::Vec2};
 use al_structures::collections::stable_vec::{GenerationKey, StableVec};
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NodeId(GenerationKey);
 
 impl NodeId {
@@ -41,6 +41,7 @@ pub struct UiTree {
     capture: Option<NodeId>,
     focused: Option<NodeId>,
     focus_visible: bool,
+    pending_actions: Vec<(NodeId, WidgetAction)>,
 }
 impl UiTree {
     pub fn new(viewport: Aabb2d) -> Self {
@@ -55,6 +56,7 @@ impl UiTree {
             capture: None,
             focused: None,
             focus_visible: false,
+            pending_actions: Vec::new(),
         }
     }
 
@@ -201,11 +203,15 @@ impl UiTree {
         let Some(widget) = &mut self.nodes[key].widget else {
             return EventResult::Ignored;
         };
-        let (result, notify) = widget.on_event(ev, view);
-        if notify {
+        let on_event = widget.on_event(ev, view);
+        let action = on_event.action();
+        if on_event.notify() || action.is_some() {
             self.notify(id);
         }
-        result
+        if let Some(act) = action {
+            self.pending_actions.push((id, act));
+        }
+        on_event.result()
     }
 
     pub fn run_layout(&mut self, viewport: Aabb2d) {
@@ -489,10 +495,13 @@ impl UiTree {
         }
     }
 
+    pub fn take_actions(&mut self) -> Vec<(NodeId, WidgetAction)> {
+        std::mem::take(&mut self.pending_actions)
+    }
+
     pub fn route_event(&mut self, ev: UiEvent) {
         if let Some(cap) = self.capture {
-            //REVIEW: What should I do with this result?
-            let result = self.dispatch(cap, &ev);
+            let _ = self.dispatch(cap, &ev);
             if matches!(ev, UiEvent::PointerUp { .. }) {
                 self.capture = None;
             }

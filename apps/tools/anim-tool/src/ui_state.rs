@@ -9,6 +9,8 @@ use al_ui::{
         event::UiEvent,
         layout::{Justify, LayoutKind, LayoutParams},
         renderer::UiRenderer,
+        tree::NodeId,
+        widget::WidgetAction,
         widgets::Button,
     },
 };
@@ -21,6 +23,7 @@ pub struct UiState {
     window_size: Vec2,
     last_cursor: Vec2,
     last_mods: winit::keyboard::ModifiersState,
+    play_button_id: NodeId,
 }
 
 impl UiState {
@@ -44,6 +47,7 @@ impl UiState {
             window_size: window_size.into(),
             last_cursor: Vec2::ZERO,
             last_mods: winit::keyboard::ModifiersState::empty(),
+            play_button_id: NodeId::default(),
         };
         let font = state
             .renderer_mut()
@@ -57,6 +61,7 @@ impl UiState {
             )
             .expect("Atlas should build")
             .1[0];
+
         let play_label = state
             .renderer()
             .shape(
@@ -82,6 +87,8 @@ impl UiState {
             LayoutParams::default(),
             Some(Box::new(play_btn)),
         );
+        state.play_button_id = play_id;
+
         let root_id = state.renderer().tree().root_id();
         let tree = state.renderer_mut().tree_mut();
         tree.set_layout_params(
@@ -104,7 +111,20 @@ impl UiState {
         &mut self.renderer
     }
 
-    pub fn update(&mut self) {}
+    pub fn update(&mut self) {
+        for (id, action) in self.renderer_mut().take_actions() {
+            match action {
+                WidgetAction::ButtonClicked => {
+                    if id == self.play_button_id {
+                        eprintln!("Button Pressed");
+                    }
+                }
+                WidgetAction::SliderChanged(v) => {
+                    todo!();
+                }
+            }
+        }
+    }
 
     pub fn window_event(&mut self, event: winit::event::WindowEvent) {
         if let Some(ev) = UiEvent::from_window_event(
@@ -125,6 +145,6 @@ impl UiState {
     }
 
     pub fn render(&mut self, view: &wgpu::TextureView, encoder: &mut wgpu::CommandEncoder) {
-        self.renderer_mut().render(view, encoder);
+        self.renderer_mut().render(view, encoder)
     }
 }

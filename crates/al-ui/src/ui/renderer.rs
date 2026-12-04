@@ -8,7 +8,11 @@ use crate::{
         },
         text_renderer::TextRenderer,
     },
-    ui::{event::UiEvent, tree::UiTree},
+    ui::{
+        event::UiEvent,
+        tree::{NodeId, UiTree},
+        widget::WidgetAction,
+    },
 };
 use al_math::{
     aabb::Aabb2d,
@@ -314,11 +318,15 @@ impl UiRenderer {
         self.batcher.atlases.shape(text, font, options)
     }
 
+    pub fn take_actions(&mut self) -> Vec<(NodeId, WidgetAction)> {
+        self.tree.take_actions()
+    }
+
     pub fn render(&mut self, view: &wgpu::TextureView, encoder: &mut wgpu::CommandEncoder) {
         for ev in self.pending_events.drain(..) {
             self.tree.route_event(ev);
         }
-        
+
         self.tree.run_layout(self.viewport);
         self.tree.propagate_clip(None);
         self.tree.run_paint();
