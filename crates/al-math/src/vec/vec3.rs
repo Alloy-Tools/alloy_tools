@@ -1,4 +1,4 @@
-use super::{Vec2, Vec4};
+use crate::{EqHashf32, vec::{Vec2, Vec4}};
 
 #[must_use]
 #[repr(C)]

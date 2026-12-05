@@ -1,4 +1,4 @@
-use super::Vec3;
+use crate::{EqHashf32, vec::Vec3};
 
 #[must_use]
 #[repr(C, align(8))]

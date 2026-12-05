@@ -5,6 +5,10 @@
 pub struct EqHashf32(f32);
 
 impl EqHashf32 {
+    pub const ZERO: Self = EqHashf32(0.);
+    pub const ONE: Self = EqHashf32(1.);
+    pub const INFINITY: Self = EqHashf32(f32::INFINITY);
+
     pub fn new(value: f32) -> Self {
         Self(value)
     }

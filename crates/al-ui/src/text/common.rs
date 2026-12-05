@@ -111,7 +111,9 @@ impl TextInstance {
 }
 
 #[repr(C, align(16))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, bytemuck::Pod, bytemuck::Zeroable,
+)]
 pub struct TextQuad {
     min: Vec2,
     max: Vec2,
@@ -131,9 +133,9 @@ impl TextQuad {
         uv_min: impl Into<Vec2>,
         uv_max: impl Into<Vec2>,
         color: impl Into<Vec4>,
-        px_range: f32,
-        baseline_y: f32,
-        midline_y: f32,
+        px_range: impl Into<EqHashf32>,
+        baseline_y: impl Into<EqHashf32>,
+        midline_y: impl Into<EqHashf32>,
         effects: u32,
     ) -> Self {
         Self {
@@ -142,9 +144,9 @@ impl TextQuad {
             uv_min: uv_min.into(),
             uv_max: uv_max.into(),
             color: color.into(),
-            px_range: EqHashf32::new(px_range),
-            baseline_y: EqHashf32::new(baseline_y),
-            midline_y: EqHashf32::new(midline_y),
+            px_range: px_range.into(),
+            baseline_y: baseline_y.into(),
+            midline_y: midline_y.into(),
             effects,
         }
     }
@@ -564,7 +566,7 @@ impl FontMetrics {
 
 // ----- Text Shaping -----
 /// Wrapping mode for text layout.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum WrapMode {
     /// Wrap at character boundaries (breaks mid-word if needed).
     #[default]
@@ -573,57 +575,73 @@ pub enum WrapMode {
     PerWord,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LineHeight {
     #[default]
     Metrics, // (ascent_n + descent_n + line_gap_n) * size_px
-    Multiplier(f32), // size_px * n
-    Fixed(f32),      // absolute NDC
+    Multiplier(EqHashf32), // size_px * n
+    Fixed(EqHashf32),      // absolute NDC
 }
 
 pub fn px_to_ndc(px: f32, screen_height: f32) -> f32 {
     px / screen_height * 2.0
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ShapeOptions {
-    size_ndc: f32,          // em_size in NDC units
-    max_width: Option<f32>, // NDC wrap width; None = no wrap
+    size_ndc: EqHashf32,          // em_size in NDC units
+    max_width: Option<EqHashf32>, // NDC wrap width; None = no wrap
     wrap: WrapMode,
     line_height: LineHeight,
     align: Align,
 }
 
 impl ShapeOptions {
-    pub fn new(
-        size_ndc: f32,
-        max_width: Option<f32>,
-        wrap: WrapMode,
-        line_height: LineHeight,
-        align: Align,
-    ) -> Self {
+    pub fn new(size_ndc: impl Into<EqHashf32>) -> Self {
         Self {
-            size_ndc,
-            max_width,
-            wrap,
-            line_height,
-            align,
+            size_ndc: size_ndc.into(),
+            ..Default::default()
         }
     }
 
-    pub fn size_ndc(&self) -> f32 {
+    pub fn with_size_ndc(mut self, size_ndc: impl Into<EqHashf32>) -> Self {
+        self.size_ndc = size_ndc.into();
+        self
+    }
+
+    pub fn with_max_width(mut self, max_width: Option<impl Into<EqHashf32>>) -> Self {
+        self.max_width = max_width.map(Into::into);
+        self
+    }
+
+    pub fn with_wrap(mut self, wrap: WrapMode) -> Self {
+        self.wrap = wrap;
+        self
+    }
+
+    pub fn with_line_height(mut self, line_height: LineHeight) -> Self {
+        self.line_height = line_height;
+        self
+    }
+
+    pub fn with_align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
+    }
+
+    pub fn size_ndc(&self) -> EqHashf32 {
         self.size_ndc
     }
 
-    pub fn size_ndc_mut<F: Fn(f32) -> f32>(&mut self, f: F) {
+    pub fn size_ndc_mut<F: Fn(EqHashf32) -> EqHashf32>(&mut self, f: F) {
         self.size_ndc = f(self.size_ndc);
     }
 
-    pub fn max_width(&self) -> Option<f32> {
+    pub fn max_width(&self) -> Option<EqHashf32> {
         self.max_width
     }
 
-    pub fn max_width_mut<F: Fn(&mut Option<f32>)>(&mut self, f: F) {
+    pub fn max_width_mut<F: Fn(&mut Option<EqHashf32>)>(&mut self, f: F) {
         f(&mut self.max_width);
     }
 
@@ -653,7 +671,7 @@ impl ShapeOptions {
 }
 
 /// A shaped, laid-out text — reusable across frames.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ShapedText {
     quads: Vec<TextQuad>,
     effects: Vec<TextEffect>,
@@ -702,7 +720,19 @@ impl ShapedText {
 
 // ----- Text Style -----
 #[repr(C, align(16))]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    bytemuck::Pod,
+    bytemuck::Zeroable,
+)]
 pub struct TextEffect {
     outline_color: Vec4,
     glow_color: Vec4,

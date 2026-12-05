@@ -217,13 +217,7 @@ impl ApplicationHandler for App {
                                     "Hello MTSDF",
                                     [-0.9, 0.],
                                     FontHandle::new(AtlasHandle::new(0), 0),
-                                    ShapeOptions::new(
-                                        0.05,
-                                        None,
-                                        WrapMode::PerWord,
-                                        LineHeight::Metrics,
-                                        Align::Start,
-                                    ),
+                                    ShapeOptions::new(0.05).with_wrap(WrapMode::PerWord),
                                     TextStyle::new()
                                         .with_fill(Some([1., 1., 1., 1.]))
                                         .with_gradient(Some([0., 0.1, 0.5, 1.]))
@@ -233,13 +227,7 @@ impl ApplicationHandler for App {
                                     "Hello MTSDF",
                                     [-0.9, 0.2],
                                     FontHandle::new(AtlasHandle::new(0), 0),
-                                    ShapeOptions::new(
-                                        0.05,
-                                        None,
-                                        WrapMode::PerWord,
-                                        LineHeight::Metrics,
-                                        Align::Start,
-                                    ),
+                                    ShapeOptions::new(0.05).with_wrap(WrapMode::PerWord),
                                     TextStyle::new()
                                         .with_fill(Some([1., 1., 1., 1.]))
                                         .with_gradient(Some([0., 0.1, 0.5, 1.]))
@@ -250,13 +238,7 @@ impl ApplicationHandler for App {
                                     "Hello MTSDF",
                                     [-0.9, 0.4],
                                     FontHandle::new(AtlasHandle::new(0), 0),
-                                    ShapeOptions::new(
-                                        0.05,
-                                        None,
-                                        WrapMode::PerWord,
-                                        LineHeight::Metrics,
-                                        Align::Start,
-                                    ),
+                                    ShapeOptions::new(0.05).with_wrap(WrapMode::PerWord),
                                     TextStyle::new()
                                         .with_fill(Some([1., 1., 1., 1.]))
                                         .with_gradient(Some([0., 0.1, 0.5, 1.]))
@@ -267,13 +249,7 @@ impl ApplicationHandler for App {
                                     "Text char wrapping test",
                                     [0.55, -0.3],
                                     FontHandle::new(AtlasHandle::new(0), 0),
-                                    ShapeOptions::new(
-                                        0.08,
-                                        Some(0.45),
-                                        WrapMode::PerChar,
-                                        LineHeight::Metrics,
-                                        Align::Start,
-                                    ),
+                                    ShapeOptions::new(0.08).with_max_width(Some(0.45)),
                                     TextStyle::new()
                                         .with_fill(Some([1., 0.5, 0.5, 1.]))
                                         .with_outline(Some(OutlineSpec::new([0., 0., 0., 1.], 3.)))
@@ -285,13 +261,9 @@ impl ApplicationHandler for App {
                                     "Text word wrapping test",
                                     [0.55, 0.3],
                                     FontHandle::new(AtlasHandle::new(0), 0),
-                                    ShapeOptions::new(
-                                        0.08,
-                                        Some(0.45),
-                                        WrapMode::PerWord,
-                                        LineHeight::Metrics,
-                                        Align::Start,
-                                    ),
+                                    ShapeOptions::new(0.08)
+                                        .with_max_width(Some(0.45))
+                                        .with_wrap(WrapMode::PerWord),
                                     TextStyle::new()
                                         .with_fill(Some([1., 0.5, 0.5, 1.]))
                                         .with_outline(Some(OutlineSpec::new([0., 0., 0., 1.], 3.)))

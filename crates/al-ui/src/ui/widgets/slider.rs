@@ -1,0 +1,292 @@
+use crate::{
+    text::common::{OutlineSpec, ShapedText, TextStyle},
+    ui::{
+        event::{EventResult, UiEvent},
+        renderer::{DirtyCheck, UiCommand},
+        tree::{NodeView, UiNode},
+        widget::{OnEvent, Widget, WidgetAction},
+    },
+};
+use al_math::{
+    matrix::Mat2,
+    sdf::Sdf2dPrim,
+    vec::{Vec2, Vec4},
+    EqHashf32,
+};
+use std::sync::Arc;
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Slider {
+    label: Arc<ShapedText>,
+    label_cache: Arc<ShapedText>,
+    value_label: Arc<ShapedText>,
+    value_label_cache: Arc<ShapedText>,
+    value: EqHashf32,
+    value_cache: EqHashf32,
+    min: EqHashf32,
+    max: EqHashf32,
+    hovered: bool,
+    hovered_cache: bool,
+    pressed: bool,
+    pressed_cache: bool,
+    pending_check: bool,
+    // styling
+    track_color: Vec4,
+    track_height: EqHashf32,
+    knob_color: Vec4,
+    knob_radius: EqHashf32,
+    gap: EqHashf32,
+    min_track_w: EqHashf32,
+}
+
+impl Slider {
+    pub fn new(
+        label: impl Into<Arc<ShapedText>>,
+        value_label: impl Into<Arc<ShapedText>>,
+        value: impl Into<EqHashf32>,
+        min: impl Into<EqHashf32>,
+        max: impl Into<EqHashf32>,
+    ) -> Self {
+        let label = label.into();
+        let value_label = value_label.into();
+        let value = value.into();
+        let min = min.into();
+        let max = max.into();
+        Self {
+            label_cache: Arc::clone(&label),
+            label,
+            value_label_cache: Arc::clone(&value_label),
+            value_label,
+            value,
+            value_cache: value,
+            min,
+            max,
+            hovered: false,
+            hovered_cache: false,
+            pressed: false,
+            pressed_cache: false,
+            pending_check: true,
+            track_color: Vec4::new(0.20, 0.20, 0.25, 1.0),
+            track_height: EqHashf32::new(0.02),
+            knob_color: Vec4::new(0.55, 0.80, 1.0, 1.0),
+            knob_radius: EqHashf32::new(0.025),
+            gap: EqHashf32::new(0.02),
+            min_track_w: EqHashf32::new(0.15),
+        }
+    }
+
+    pub fn set_value(&mut self, v: f32) {
+        let v = EqHashf32::new(v).clamp(self.min, self.max);
+        if (v - self.value).abs() > 1e-6 {
+            self.value = v;
+            self.pending_check = true;
+        }
+    }
+
+    pub fn set_value_label(&mut self, label: Arc<ShapedText>) {
+        if !Arc::ptr_eq(&label, &self.value_label) {
+            self.value_label = label;
+            self.pending_check = true;
+        }
+    }
+
+    pub fn value(&self) -> EqHashf32 {
+        self.value
+    }
+
+    fn normalize(&self) -> EqHashf32 {
+        if (self.max - self.min).abs() > 1e-6 {
+            ((self.value - self.min) / (self.max - self.min)).clamp(EqHashf32::ZERO, EqHashf32::ONE)
+        } else {
+            EqHashf32::ZERO
+        }
+    }
+
+    fn value_from_x(&self, x: f32, track_x0: f32, track_w: f32) -> EqHashf32 {
+        let t = ((x - track_x0) / track_w.max(1e-6)).clamp(0.0, 1.0);
+        self.min + t * (self.max - self.min)
+    }
+
+    fn track_range(&self, aabb: al_math::aabb::Aabb2d) -> (EqHashf32, EqHashf32) {
+        let label_w = self.label.bounds().size().x;
+        let value_w = self.value_label.bounds().size().x;
+        let x0 = aabb.min.x + label_w + self.gap;
+        let x1 = aabb.max.x - value_w - self.gap;
+        (x0, (x1 - x0).max(EqHashf32::new(0.001)))
+    }
+}
+
+impl Widget for Slider {
+    fn dirty_check(&mut self) -> DirtyCheck {
+        let mut check = DirtyCheck::default();
+        if !self.pending_check {
+            return check;
+        }
+        self.pending_check = false;
+
+        if !Arc::ptr_eq(&self.label, &self.label_cache) {
+            self.label_cache = Arc::clone(&self.label);
+            check.mark_layout_dirty();
+        }
+        if !Arc::ptr_eq(&self.value_label, &self.value_label_cache) {
+            self.value_label_cache = Arc::clone(&self.value_label);
+            check.mark_layout_dirty();
+        }
+        if (self.value - self.value_cache).abs() > 1e-6 {
+            self.value_cache = self.value;
+            check.mark_paint_dirty();
+        }
+        if self.hovered != self.hovered_cache {
+            self.hovered_cache = self.hovered;
+            check.mark_paint_dirty();
+        }
+        if self.pressed != self.pressed_cache {
+            self.pressed_cache = self.pressed;
+            check.mark_paint_dirty();
+        }
+        check
+    }
+
+    fn preferred_size(&self, _node: &UiNode, _max: Vec2) -> Vec2 {
+        let label_size = self.label.bounds().size();
+        let value_size = self.value_label.bounds().size();
+        let h = label_size
+            .y
+            .max(value_size.y)
+            .max(self.knob_radius.inner() * 2.0);
+        Vec2::new(
+            (label_size.x + self.gap + self.min_track_w + self.gap + value_size.x).inner(),
+            h,
+        )
+    }
+
+    fn on_event(&mut self, ev: &UiEvent, view: NodeView) -> OnEvent {
+        let aabb = view.aabb;
+        let (track_x0, track_w) = self.track_range(aabb);
+
+        match ev {
+            UiEvent::CursorEntered => {
+                let changed = !self.hovered;
+                self.hovered = true;
+                self.pending_check |= changed;
+                OnEvent::new(EventResult::Ignored, changed, None)
+            }
+            UiEvent::CursorLeft => {
+                let changed = self.hovered || self.pressed;
+                self.hovered = false;
+                self.pressed = false;
+                self.pending_check |= changed;
+                OnEvent::new(EventResult::Ignored, changed, None)
+            }
+            UiEvent::PointerDown { button: 0, pos } => {
+                if aabb.contains(*pos) {
+                    self.pressed = true;
+                    let new_value = self.value_from_x(pos.x, track_x0.inner(), track_w.inner());
+                    let changed = (new_value - self.value).abs() > 1e-6;
+                    self.value = new_value;
+                    self.pending_check = true;
+                    let action = if changed {
+                        Some(WidgetAction::SliderChanged(new_value))
+                    } else {
+                        None
+                    };
+                    OnEvent::new(EventResult::Captured, true, action)
+                } else {
+                    OnEvent::new(EventResult::Ignored, false, None)
+                }
+            }
+            UiEvent::CursorMoved { pos } if self.pressed => {
+                let new_value = self.value_from_x(pos.x, track_x0.inner(), track_w.inner());
+                let changed = (new_value - self.value).abs() > 1e-6;
+                self.value = new_value;
+                self.pending_check |= changed;
+                let action = if changed {
+                    Some(WidgetAction::SliderChanged(new_value))
+                } else {
+                    None
+                };
+                OnEvent::new(EventResult::Handled, changed, action)
+            }
+            UiEvent::PointerUp { button: 0, .. } => {
+                let changed = self.pressed;
+                self.pressed = false;
+                self.pending_check |= changed;
+                OnEvent::new(EventResult::Handled, changed, None)
+            }
+            _ => OnEvent::new(EventResult::Ignored, false, None),
+        }
+    }
+
+    fn update(&mut self, view: NodeView, commands: &mut Vec<UiCommand>) {
+        commands.clear();
+        let aabb = view.aabb;
+        let cy = aabb.center().y;
+        let (track_x0, track_w) = self.track_range(aabb);
+
+        // Label (left side)
+        let label_bounds = self.label.bounds();
+        commands.push(UiCommand::Text {
+            shaped: Arc::clone(&self.label),
+            position: Vec2::new(
+                aabb.min.x - label_bounds.min.x,
+                cy - label_bounds.center().y,
+            ),
+            style: TextStyle::new()
+                .with_fill(Some(Vec4::ONE))
+                .with_outline(Some(OutlineSpec::new([0.0, 0.0, 0.0, 1.0], 3.0))),
+            clip: view.clip,
+        });
+
+        // Track (capsule, horizontal)
+        let track_color = if self.hovered {
+            (self.track_color * 1.3).clamp(Vec4::ZERO, Vec4::ONE)
+        } else {
+            self.track_color
+        };
+        commands.push(UiCommand::Sdf {
+            prim: Sdf2dPrim::capsule(
+                Vec2::new(track_x0.inner(), cy),
+                track_w.inner(),
+                self.track_height.inner() * 0.5,
+                Mat2::IDENTITY.to_cols_array(),
+                track_color,
+                track_color,
+            ),
+            clip: view.clip,
+        });
+
+        // Knob (circle at value position)
+        let knob_x = track_x0 + self.normalize() * track_w;
+        let knob_color = if self.pressed {
+            self.knob_color * 0.7
+        } else if self.hovered {
+            (self.knob_color * 1.2).clamp(Vec4::ZERO, Vec4::ONE)
+        } else {
+            self.knob_color
+        };
+        commands.push(UiCommand::Sdf {
+            prim: Sdf2dPrim::circle(
+                Vec2::new(knob_x.inner(), cy),
+                self.knob_radius.inner(),
+                Mat2::IDENTITY.to_cols_array(),
+                knob_color,
+                knob_color * 0.4,
+            ),
+            clip: view.clip,
+        });
+
+        // Value label (right side)
+        let value_bounds = self.value_label.bounds();
+        commands.push(UiCommand::Text {
+            shaped: Arc::clone(&self.value_label),
+            position: Vec2::new(
+                aabb.max.x - value_bounds.max.x,
+                cy - value_bounds.center().y,
+            ),
+            style: TextStyle::new()
+                .with_fill(Some(Vec4::ONE))
+                .with_outline(Some(OutlineSpec::new([0.0, 0.0, 0.0, 1.0], 3.0))),
+            clip: view.clip,
+        });
+    }
+}

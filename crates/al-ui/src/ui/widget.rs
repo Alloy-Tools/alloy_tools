@@ -41,6 +41,18 @@ impl OnEvent {
     }
 }
 
+impl<T: Widget + 'static> From<T> for Box<dyn Widget> {
+    fn from(value: T) -> Self {
+        Box::new(value)
+    }
+}
+
+impl<T: WidgetBox + 'static> From<T> for Box<dyn WidgetBox> {
+    fn from(value: T) -> Self {
+        Box::new(value)
+    }
+}
+
 pub trait Widget: std::fmt::Debug {
     fn dirty_check(&mut self) -> DirtyCheck;
     fn preferred_size(&self, node: &UiNode, max: Vec2) -> Vec2;

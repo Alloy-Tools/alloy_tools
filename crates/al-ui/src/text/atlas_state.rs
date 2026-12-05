@@ -155,9 +155,9 @@ impl AtlasState {
         };
         let em_size = metrics.em_size();
         let mut effect = TextEffect::new();
-        effect.with_underline_thickness(EqHashf32::new(metrics.underline_size_n() * scale));
-        effect.with_strikethrough_thickness(EqHashf32::new(metrics.strikethrough_size_n() * scale));
-        let mw = options.max_width().unwrap_or(f32::INFINITY);
+        effect.with_underline_thickness(metrics.underline_size_n() * scale);
+        effect.with_strikethrough_thickness(metrics.strikethrough_size_n() * scale);
+        let mw = options.max_width().unwrap_or(EqHashf32::INFINITY);
         let baseline_offset = ascent_n * scale;
         let midline_offset = baseline_offset - metrics.cap_height_n() * scale * 0.5;
 
@@ -237,7 +237,7 @@ impl AtlasState {
         Ok(ShapedText::new(
             quads,
             effects,
-            Aabb2d::new([0., 0.], [max_x, line_count as f32 * line_h]),
+            Aabb2d::new([0., 0.], [max_x, line_count as f32 * line_h.inner()]),
             line_count,
             font.atlas(),
         ))
@@ -261,9 +261,9 @@ impl AtlasState {
         };
         let em_size = metrics.em_size();
         let mut effect = TextEffect::new();
-        effect.with_underline_thickness(EqHashf32::new(metrics.underline_size_n() * scale));
-        effect.with_strikethrough_thickness(EqHashf32::new(metrics.strikethrough_size_n() * scale));
-        let mw = options.max_width().unwrap_or(f32::INFINITY);
+        effect.with_underline_thickness(metrics.underline_size_n() * scale);
+        effect.with_strikethrough_thickness(metrics.strikethrough_size_n() * scale);
+        let mw = options.max_width().unwrap_or(EqHashf32::INFINITY);
         let baseline_offset = ascent_n * scale;
         let midline_offset = baseline_offset - metrics.cap_height_n() * scale * 0.5;
 
@@ -371,7 +371,7 @@ impl AtlasState {
         Ok(ShapedText::new(
             quads,
             effects,
-            Aabb2d::new([0., 0.], [max_x, line_count as f32 * line_h]),
+            Aabb2d::new([0., 0.], [max_x, line_count as f32 * line_h.inner()]),
             line_count,
             font.atlas(),
         ))

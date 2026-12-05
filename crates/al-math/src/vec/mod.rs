@@ -186,6 +186,13 @@ macro_rules! define_vec_impls {
             }
         }
 
+        impl From<[EqHashf32; $dim]> for $struct_name {
+            #[inline]
+            fn from(arr: [EqHashf32; $dim]) -> Self {
+                Self::from_array(arr.map(|v| v.inner()))
+            }
+        }
+
         impl From<$struct_name> for [f32; $dim] {
             #[inline]
             fn from(v: $struct_name) -> Self {

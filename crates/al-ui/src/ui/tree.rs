@@ -72,10 +72,10 @@ impl UiTree {
         &mut self,
         kind: LayoutKind,
         params: LayoutParams,
-        widget: Option<Box<dyn WidgetBox>>,
+        widget: Option<impl Into<Box<dyn WidgetBox>>>,
     ) -> NodeId {
         let interactive = widget.is_some();
-        let mut node = UiNode::new(widget, Aabb2d::default(), params, kind);
+        let mut node = UiNode::new(widget.map(Into::into), Aabb2d::default(), params, kind);
         node.interactive = interactive;
         let id = NodeId(self.nodes.insert(node));
         self.nodes[id.id()].id = id;

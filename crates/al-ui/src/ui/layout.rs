@@ -84,8 +84,8 @@ impl LayoutParams {
         self.padding
     }
 
-    pub fn with_padding(mut self, padding: Vec4) -> Self {
-        self.padding = padding;
+    pub fn with_padding(mut self, padding: impl Into<Vec4>) -> Self {
+        self.padding = padding.into();
         self
     }
 
@@ -93,8 +93,8 @@ impl LayoutParams {
         self.gap
     }
 
-    pub fn with_gap(mut self, gap: EqHashf32) -> Self {
-        self.gap = gap;
+    pub fn with_gap(mut self, gap: impl Into<EqHashf32>) -> Self {
+        self.gap = gap.into();
         self
     }
 
@@ -120,8 +120,8 @@ impl LayoutParams {
         self.grow
     }
 
-    pub fn with_grow(mut self, grow: EqHashf32) -> Self {
-        self.grow = grow;
+    pub fn with_grow(mut self, grow: impl Into<EqHashf32>) -> Self {
+        self.grow = grow.into();
         self
     }
 

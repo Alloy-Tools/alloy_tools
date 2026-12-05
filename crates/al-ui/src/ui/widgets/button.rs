@@ -29,11 +29,12 @@ pub struct Button {
 
 impl Button {
     pub fn new(
-        label: Arc<ShapedText>,
+        label: impl Into<Arc<ShapedText>>,
         padding: impl Into<Vec2>,
         color: impl Into<Vec4>,
         focus_on_click: bool,
     ) -> Self {
+        let label = label.into();
         let padding = padding.into();
         let color = color.into();
         Self {
@@ -119,8 +120,10 @@ impl Widget for Button {
     fn on_event(&mut self, ev: &UiEvent, view: NodeView) -> OnEvent {
         match ev {
             UiEvent::CursorEntered => {
+                //TODO: Copy slider style for more efficient notify
+                let changed = !self.hovered;
                 self.set_hovered(true);
-                OnEvent::new(EventResult::Ignored, true, None)
+                OnEvent::new(EventResult::Ignored, changed, None)
             }
             UiEvent::CursorLeft => {
                 self.set_hovered(false);

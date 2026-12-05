@@ -4,17 +4,16 @@ use al_math::{
 };
 use al_ui::{
     common::{Align, Globals},
-    text::common::{Charset, FontSpec, LineHeight, ShapeOptions, WrapMode},
+    text::common::{Charset, FontSpec, ShapeOptions},
     ui::{
         event::UiEvent,
         layout::{Justify, LayoutKind, LayoutParams},
         renderer::UiRenderer,
         tree::NodeId,
         widget::WidgetAction,
-        widgets::Button,
+        widgets::{Button, Slider},
     },
 };
-use std::sync::Arc;
 
 pub const BUFFER_CAPACITY: usize = 4096;
 
@@ -66,32 +65,31 @@ impl UiState {
 
         let play_label = state
             .renderer()
-            .shape(
-                "Play",
-                font,
-                ShapeOptions::new(
-                    0.08,
-                    None,
-                    WrapMode::PerChar,
-                    LineHeight::Metrics,
-                    Align::Start,
-                ),
-            )
+            .shape("Play", font, ShapeOptions::new(0.08))
             .unwrap();
-        let play_btn = Button::new(
-            Arc::new(play_label),
-            [0.02, 0.02],
-            [0.3, 0.6, 0.3, 1.],
-            false,
-        );
+        let play_btn = Button::new(play_label, [0.02, 0.02], [0.3, 0.6, 0.3, 1.], false);
         let play_id = state.renderer_mut().tree_mut().create_node(
             LayoutKind::Row,
             LayoutParams::default(),
-            Some(Box::new(play_btn)),
+            Some(play_btn),
         );
         state.play_button_id = play_id;
 
-        //TODO: Add slider and save id to state
+        let slider_label = state
+            .renderer()
+            .shape("Slider", font, ShapeOptions::new(0.05))
+            .unwrap();
+        let value_label = state
+            .renderer()
+            .shape("0.50", font, ShapeOptions::new(0.05))
+            .unwrap();
+        let slider = Slider::new(slider_label, value_label, 0.5, 0., 1.);
+        let slider_id = state.renderer_mut().tree_mut().create_node(
+            LayoutKind::Row,
+            LayoutParams::default(),
+            Some(slider),
+        );
+        state.slider_id = slider_id;
 
         state
             .renderer
@@ -103,10 +101,12 @@ impl UiState {
             tree.root_id(),
             LayoutParams::default()
                 .with_padding(Vec4::from(0.05))
+                .with_gap(0.05)
                 .with_align_cross(Align::Center)
                 .with_justify_main(Justify::Center),
         );
         tree.add_child(root_id, play_id);
+        tree.add_child(root_id, slider_id);
 
         state
     }
