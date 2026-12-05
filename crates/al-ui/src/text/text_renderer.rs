@@ -66,15 +66,26 @@ pub struct TextRenderer {
     bind_group_layout: wgpu::BindGroupLayout,
     quads_buffer: wgpu::Buffer,
     effects_buffer: wgpu::Buffer,
+    globals_buffer: wgpu::Buffer,
     quads_capacity: usize,
     batcher: TextBatcher,
 }
 
 impl TextRenderer {
+    pub fn new_globals_buffer(device: &wgpu::Device) -> wgpu::Buffer {
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("UI Globals"),
+            size: std::mem::size_of::<crate::common::Globals>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })
+    }
+
     pub fn new(
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
         quad_buffer_capacity: usize,
+        globals_buffer: wgpu::Buffer,
     ) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("MTSDF Text Shader"),
@@ -135,6 +146,17 @@ impl TextRenderer {
                     },
                     count: None,
                 },
+                // ui globals
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
             ],
         });
 
@@ -189,6 +211,7 @@ impl TextRenderer {
             bind_group_layout,
             quads_buffer,
             effects_buffer,
+            globals_buffer,
             quads_capacity: quad_buffer_capacity,
             batcher: TextBatcher::new(),
         }
@@ -208,6 +231,14 @@ impl TextRenderer {
 
     pub fn effects_buffer(&self) -> &wgpu::Buffer {
         &self.effects_buffer
+    }
+
+    pub fn globals_buffer(&self) -> &wgpu::Buffer {
+        &self.globals_buffer
+    }
+
+    pub fn set_globals(&self, queue: &wgpu::Queue, globals: &crate::common::Globals) {
+        queue.write_buffer(&self.globals_buffer, 0, bytemuck::bytes_of(globals));
     }
 
     pub fn quads_capacity(&self) -> usize {

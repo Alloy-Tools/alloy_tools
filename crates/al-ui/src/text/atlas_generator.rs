@@ -84,6 +84,7 @@ pub fn build_atlas(
     font_specs: Vec<FontSpec>,
     quads_buffer: &wgpu::Buffer,
     effects_buffer: &wgpu::Buffer,
+    ui_globals_buffer: &wgpu::Buffer,
     text_bgl: &wgpu::BindGroupLayout,
 ) -> Result<FontAtlas, FontError> {
     let atlas_size = config.atlas_size;
@@ -329,6 +330,10 @@ pub fn build_atlas(
             wgpu::BindGroupEntry {
                 binding: 4,
                 resource: effects_buffer.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: ui_globals_buffer.as_entire_binding(),
             },
         ],
     });

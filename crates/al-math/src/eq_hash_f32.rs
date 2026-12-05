@@ -30,6 +30,12 @@ impl EqHashf32 {
     }
 }
 
+impl std::fmt::Display for EqHashf32 {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
 impl PartialEq for EqHashf32 {
     fn eq(&self, other: &Self) -> bool {
         self.0 == other.0 || (self.0.is_nan() && other.0.is_nan())

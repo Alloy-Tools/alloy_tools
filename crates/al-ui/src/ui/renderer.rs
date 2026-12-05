@@ -1,12 +1,14 @@
 use crate::{
-    quad::quad_renderer::QuadRenderer,
+    common::Globals,
+    quad::QuadRenderer,
+    sdf::SdfRenderer,
     text::{
         atlas_generator::AtlasGenConfig,
         atlas_state::AtlasState,
         common::{
             AtlasHandle, FontError, FontHandle, FontSpec, ShapeOptions, ShapedText, TextStyle,
         },
-        text_renderer::TextRenderer,
+        TextRenderer,
     },
     ui::{
         event::UiEvent,
@@ -95,10 +97,10 @@ pub struct UiBatcher {
     quads: Vec<QuadInstance>,
     quad_renderer: QuadRenderer,
     sdfs: Vec<Sdf2dPrim>,
-    //TODO: Add actual sdf renderer
-    sdf_renderer: usize,
+    sdf_renderer: SdfRenderer,
     text: TextRenderer,
     atlases: AtlasState,
+    globals: wgpu::Buffer,
 }
 
 impl UiBatcher {
@@ -110,13 +112,20 @@ impl UiBatcher {
         sdf_buffer_capacity: usize,
         text_buffer_capacity: usize,
     ) -> Self {
+        let globals = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("UI Globals"),
+            size: std::mem::size_of::<Globals>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         Self {
             quads: Vec::new(),
-            quad_renderer: QuadRenderer::new(device, format, quad_buffer_capacity),
+            quad_renderer: QuadRenderer::new(device, format, quad_buffer_capacity, &globals),
             sdfs: Vec::new(),
-            sdf_renderer: sdf_buffer_capacity,
-            text: TextRenderer::new(device, format, text_buffer_capacity),
+            sdf_renderer: SdfRenderer::new(device, format, sdf_buffer_capacity, &globals),
+            text: TextRenderer::new(device, format, text_buffer_capacity, globals.clone()),
             atlases: AtlasState::new(device.clone(), queue.clone()),
+            globals,
         }
     }
 
@@ -144,6 +153,7 @@ impl UiBatcher {
             specs,
             self.text.quads_buffer(),
             self.text.effects_buffer(),
+            &self.globals,
             self.text.bind_group_layout(),
         )
     }
@@ -217,8 +227,7 @@ impl UiBatcher {
         }
 
         // Bucket into three sub-batches. NOTE: within a clip run, all quads
-        // draw first, then all sdfs, then all text. If you need interleaved
-        // z-order, split runs by an explicit `layer` field later.
+        // draw first, then all sdfs, then all text.
         let batcher = self.text.batcher_mut();
         self.quads.clear();
         self.sdfs.clear();
@@ -242,9 +251,8 @@ impl UiBatcher {
             }
         }
 
-        // TODO: bind UI SDF pipeline and draw self.sdfs
-        //       (or reuse existing sdf_pipeline with a UI-specific buffer)
         self.quad_renderer.render(&mut pass, queue, &self.quads);
+        self.sdf_renderer.render(&mut pass, queue, &self.sdfs);
         self.text.render(queue, &self.atlases, &mut pass);
     }
 }
@@ -320,6 +328,11 @@ impl UiRenderer {
 
     pub fn take_actions(&mut self) -> Vec<(NodeId, WidgetAction)> {
         self.tree.take_actions()
+    }
+
+    pub fn set_globals(&self, globals: &Globals) {
+        self.queue
+            .write_buffer(&self.batcher.globals, 0, bytemuck::bytes_of(globals));
     }
 
     pub fn render(&mut self, view: &wgpu::TextureView, encoder: &mut wgpu::CommandEncoder) {

@@ -231,7 +231,7 @@ pub struct FontAtlas {
     view: wgpu::TextureView,
     sampler: wgpu::Sampler,
     fonts: Vec<FontEntry>,
-    globals_buffer: wgpu::Buffer,
+    text_globals_buffer: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
 }
 
@@ -242,7 +242,7 @@ impl FontAtlas {
         view: wgpu::TextureView,
         sampler: wgpu::Sampler,
         fonts: Vec<FontEntry>,
-        globals_buffer: wgpu::Buffer,
+        text_globals_buffer: wgpu::Buffer,
         bind_group: wgpu::BindGroup,
     ) -> Self {
         Self {
@@ -251,7 +251,7 @@ impl FontAtlas {
             view,
             sampler,
             fonts,
-            globals_buffer,
+            text_globals_buffer,
             bind_group,
         }
     }
@@ -277,7 +277,7 @@ impl FontAtlas {
     }
 
     pub fn globals_buffer(&self) -> &wgpu::Buffer {
-        &self.globals_buffer
+        &self.text_globals_buffer
     }
 
     pub fn bind_group(&self) -> &wgpu::BindGroup {

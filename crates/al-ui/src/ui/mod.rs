@@ -4,3 +4,5 @@ pub mod renderer;
 pub mod tree;
 pub mod widget;
 pub mod widgets;
+
+pub use renderer::UiRenderer;

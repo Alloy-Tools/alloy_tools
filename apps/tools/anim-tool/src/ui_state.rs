@@ -3,7 +3,7 @@ use al_math::{
     vec::{Vec2, Vec4},
 };
 use al_ui::{
-    common::Align,
+    common::{Align, Globals},
     text::common::{Charset, FontSpec, LineHeight, ShapeOptions, WrapMode},
     ui::{
         event::UiEvent,
@@ -24,6 +24,7 @@ pub struct UiState {
     last_cursor: Vec2,
     last_mods: winit::keyboard::ModifiersState,
     play_button_id: NodeId,
+    slider_id: NodeId,
 }
 
 impl UiState {
@@ -48,6 +49,7 @@ impl UiState {
             last_cursor: Vec2::ZERO,
             last_mods: winit::keyboard::ModifiersState::empty(),
             play_button_id: NodeId::default(),
+            slider_id: NodeId::default(),
         };
         let font = state
             .renderer_mut()
@@ -89,6 +91,12 @@ impl UiState {
         );
         state.play_button_id = play_id;
 
+        //TODO: Add slider and save id to state
+
+        state
+            .renderer
+            .set_globals(&Globals::new(Vec2::from(state.window_size.y), 2.));
+
         let root_id = state.renderer().tree().root_id();
         let tree = state.renderer_mut().tree_mut();
         tree.set_layout_params(
@@ -120,7 +128,9 @@ impl UiState {
                     }
                 }
                 WidgetAction::SliderChanged(v) => {
-                    todo!();
+                    if id == self.slider_id {
+                        eprintln!("Slider value changed to {v}")
+                    }
                 }
             }
         }

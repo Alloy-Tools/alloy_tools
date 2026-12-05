@@ -13,7 +13,7 @@ use al_ui::text::{
     atlas_generator::AtlasGenConfig,
     atlas_state::AtlasState,
     common::{Charset, FontHandle, FontSpec, TextInstance},
-    text_renderer::TextRenderer,
+    TextRenderer,
 };
 use wgpu::{Surface, SurfaceConfiguration};
 
@@ -830,7 +830,12 @@ impl RenderState {
         );
 
         // MTSDF Text Rendering
-        let text_renderer = TextRenderer::new(&device, config.format, MAX_TEXT_QUADS);
+        let text_renderer = TextRenderer::new(
+            &device,
+            config.format,
+            MAX_TEXT_QUADS,
+            TextRenderer::new_globals_buffer(&device),
+        );
         let mut atlas_state = AtlasState::new(device.clone(), queue.clone());
         let (_atlas_handle, font_handles) = atlas_state
             .build_atlas(
@@ -842,6 +847,7 @@ impl RenderState {
                 )],
                 text_renderer.quads_buffer(),
                 text_renderer.effects_buffer(),
+                text_renderer.globals_buffer(),
                 text_renderer.bind_group_layout(),
             )
             .expect("Atlas should build");

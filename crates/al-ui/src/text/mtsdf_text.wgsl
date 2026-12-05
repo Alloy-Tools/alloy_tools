@@ -41,6 +41,12 @@ struct TextGlobals {
     time: f32,
 }
 
+struct Globals {
+    resolution: vec2<f32>,
+    view_size: f32,
+    _pad: f32,
+}
+
 fn msdf_median(sample: vec3<f32>) -> f32 {
     return max(min(sample.r, sample.g), min(max(sample.r, sample.g), sample.b));
 }
@@ -66,6 +72,8 @@ var text_atlas_sampler: sampler;
 var<uniform> text_globals: TextGlobals;
 @group(0) @binding(4)
 var<storage, read> text_effects: array<TextEffect>;
+@group(0) @binding(5)
+var<uniform> ui_globals: Globals;
 
 @vertex
 fn vs_text(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> TextVsOut {

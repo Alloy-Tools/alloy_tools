@@ -15,3 +15,56 @@ pub use sdf_2d::{
 };
 
 pub const SDF_HEADER: &str = include_str!("sdf_functions.wgsl");
+
+pub fn strip_editor_meta(source: &str, meta_start: &str, meta_end: &str) -> String {
+    // Find the start of the editor meta block.
+    let start_pos = match source.find(meta_start) {
+        Some(pos) => pos,
+        None => {
+            // No Start marker: fall back to stripping everything above Meta End.
+            match source.find(meta_end) {
+                Some(pos) => {
+                    let rest = &source[pos + meta_end.len()..];
+                    return rest
+                        .strip_prefix("\r\n")
+                        .or_else(|| rest.strip_prefix('\n'))
+                        .unwrap_or(rest)
+                        .to_string();
+                }
+                None => return source.to_string(),
+            }
+        }
+    };
+
+    // Find the end of the editor meta block.
+    let end_search = &source[start_pos..];
+    let end_pos = match end_search.find(meta_end) {
+        Some(pos) => start_pos + pos + meta_end.len(),
+        None => source.len(),
+    };
+
+    // Keep everything before Meta Start, skip to after Meta End.
+    let before = &source[..start_pos];
+    let after = &source[end_pos..];
+    let after = after
+        .strip_prefix("\r\n")
+        .or_else(|| after.strip_prefix('\n'))
+        .unwrap_or(after);
+
+    // Join before and after with a newline between them.
+    if before.is_empty() {
+        after.to_string()
+    } else if after.is_empty() {
+        before.to_string()
+    } else {
+        format!("{before}\n{after}")
+    }
+}
+
+pub fn parse_shader(source: &str, meta_start: &str, meta_end: &str) -> String {
+    format!(
+        "{}{}",
+        SDF_HEADER,
+        strip_editor_meta(source, meta_start, meta_end)
+    )
+}

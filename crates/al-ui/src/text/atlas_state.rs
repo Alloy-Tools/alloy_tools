@@ -30,6 +30,7 @@ impl AtlasState {
         specs: Vec<FontSpec>,
         quads_buffer: &wgpu::Buffer,
         effects_buffer: &wgpu::Buffer,
+        ui_globals_buffer: &wgpu::Buffer,
         text_bgl: &wgpu::BindGroupLayout,
     ) -> Result<(AtlasHandle, Vec<FontHandle>), FontError> {
         let atlas = build_atlas(
@@ -39,6 +40,7 @@ impl AtlasState {
             specs,
             quads_buffer,
             effects_buffer,
+            ui_globals_buffer,
             text_bgl,
         )?;
         let atlas_handle = AtlasHandle::new(self.atlases.len() as u32);
