@@ -131,7 +131,7 @@ impl ApplicationHandler for App {
                                     self.state = State::Ui(UiState::new(
                                         &rs.device,
                                         &rs.queue,
-                                        Aabb2d::new([-1., -1.], [1., 1.]), //TODO: use `Aabb2d::new([0., 0.], size)` for pixel size rather than NDC?
+                                        Aabb2d::new([0., 0.], size),
                                         rs.config.format,
                                         size,
                                     ));
@@ -215,9 +215,9 @@ impl ApplicationHandler for App {
                             &[
                                 TextInstance::new(
                                     "Hello MTSDF",
-                                    [-0.9, 0.],
+                                    [40., 250.],
                                     FontHandle::new(AtlasHandle::new(0), 0),
-                                    ShapeOptions::new(0.05).with_wrap(WrapMode::PerWord),
+                                    ShapeOptions::new(40.).with_wrap(WrapMode::PerWord),
                                     TextStyle::new()
                                         .with_fill(Some([1., 1., 1., 1.]))
                                         .with_gradient(Some([0., 0.1, 0.5, 1.]))
@@ -225,20 +225,20 @@ impl ApplicationHandler for App {
                                 ),
                                 TextInstance::new(
                                     "Hello MTSDF",
-                                    [-0.9, 0.2],
+                                    [40., 450.],
                                     FontHandle::new(AtlasHandle::new(0), 0),
-                                    ShapeOptions::new(0.05).with_wrap(WrapMode::PerWord),
+                                    ShapeOptions::new(40.).with_wrap(WrapMode::PerWord),
                                     TextStyle::new()
                                         .with_fill(Some([1., 1., 1., 1.]))
                                         .with_gradient(Some([0., 0.1, 0.5, 1.]))
-                                        .with_outline(Some(OutlineSpec::new([0., 0., 0., 1.], 4.)))
+                                        .with_outline(Some(OutlineSpec::new([0., 0., 0., 1.], 5.)))
                                         .with_bold(Some(1.)),
                                 ),
                                 TextInstance::new(
                                     "Hello MTSDF",
-                                    [-0.9, 0.4],
+                                    [40., 650.],
                                     FontHandle::new(AtlasHandle::new(0), 0),
-                                    ShapeOptions::new(0.05).with_wrap(WrapMode::PerWord),
+                                    ShapeOptions::new(40.).with_wrap(WrapMode::PerWord),
                                     TextStyle::new()
                                         .with_fill(Some([1., 1., 1., 1.]))
                                         .with_gradient(Some([0., 0.1, 0.5, 1.]))
@@ -247,29 +247,29 @@ impl ApplicationHandler for App {
                                 ),
                                 TextInstance::new(
                                     "Text char wrapping test",
-                                    [0.55, -0.3],
+                                    [600., 250.],
                                     FontHandle::new(AtlasHandle::new(0), 0),
-                                    ShapeOptions::new(0.08).with_max_width(Some(0.45)),
+                                    ShapeOptions::new(60.).with_max_width(Some(400.)),
                                     TextStyle::new()
                                         .with_fill(Some([1., 0.5, 0.5, 1.]))
                                         .with_outline(Some(OutlineSpec::new([0., 0., 0., 1.], 3.)))
-                                        .with_glyph_wave(Some(WaveSpec::new(0.005, 100., 5.)))
+                                        .with_glyph_wave(Some(WaveSpec::new(3., 100., 5.)))
                                         .with_underline_color(Some([0., 0., 0., 1.]))
-                                        .with_underline_thickness(Some(0.01)),
+                                        .with_underline_thickness(Some(5.)),
                                 ),
                                 TextInstance::new(
                                     "Text word wrapping test",
-                                    [0.55, 0.3],
+                                    [600., 550.],
                                     FontHandle::new(AtlasHandle::new(0), 0),
-                                    ShapeOptions::new(0.08)
-                                        .with_max_width(Some(0.45))
+                                    ShapeOptions::new(60.)
+                                        .with_max_width(Some(400.))
                                         .with_wrap(WrapMode::PerWord),
                                     TextStyle::new()
                                         .with_fill(Some([1., 0.5, 0.5, 1.]))
                                         .with_outline(Some(OutlineSpec::new([0., 0., 0., 1.], 3.)))
-                                        .with_style_wave(Some(WaveSpec::new(0.005, 100., 5.)))
+                                        .with_style_wave(Some(WaveSpec::new(3., 100., 5.)))
                                         .with_strikethrough_color(Some([0., 0., 0., 1.]))
-                                        .with_strikethrough_thickness(Some(0.01)),
+                                        .with_strikethrough_thickness(Some(5.)),
                                 ),
                             ],
                             self.text_cursor_px,

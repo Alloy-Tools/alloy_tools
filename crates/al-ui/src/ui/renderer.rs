@@ -342,7 +342,7 @@ impl UiRenderer {
 
         self.tree.run_layout(self.viewport);
         self.tree.propagate_clip(None);
-        self.tree.run_paint();
+        self.tree.run_paint(&self.batcher.atlases);
         self.tree.collect_commands(&mut self.commands);
 
         self.batcher

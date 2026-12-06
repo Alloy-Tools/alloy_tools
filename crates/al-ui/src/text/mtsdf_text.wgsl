@@ -43,8 +43,6 @@ struct TextGlobals {
 
 struct Globals {
     resolution: vec2<f32>,
-    view_size: f32,
-    _pad: f32,
 }
 
 fn msdf_median(sample: vec3<f32>) -> f32 {
@@ -57,7 +55,7 @@ struct TextVsOut {
     @interpolate(flat)
     @location(1) instance_idx: u32,
     @location(2) ndc_x: f32,
-    @location(3) ndc_y: f32,
+    @location(3) pixel_y: f32,
     @interpolate(flat)
     @location(4) uv_per_ndc_y: f32,
 }
@@ -98,23 +96,25 @@ fn vs_text(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
         );
 
     let c = corners[vi];
-
-    // Interpolate quad corner positions in NDC and UVs in atlas space.
-    let pos_ndc = mix(quad.min, quad.max, c);
+    let pos_px = mix(quad.min, quad.max, c);
     let uv_atlas = mix(quad.uv_min, quad.uv_max, c);
 
     var skew = 0.;
     if (quad.effects & EFFECT_ITALIC) != 0u {
         skew = text_effects[ii].skew;
     }
+    let skewed_x = pos_px.x + (pos_px.y - quad.baseline_y) * skew;
+
+    let ndc_x = skewed_x / ui_globals.resolution.x * 2.0 - 1.0;
+    let ndc_y = 1.0 - pos_px.y / ui_globals.resolution.y * 2.0;
 
     // Direct clip space - no camera transform at all.
     var out: TextVsOut;
-    out.clip = vec4<f32>(pos_ndc.x + (pos_ndc.y - quad.baseline_y) * skew, -pos_ndc.y, 0.0, 1.0);
+    out.clip = vec4<f32>(ndc_x, ndc_y, 0.0, 1.0);
     out.uv = uv_atlas;
     out.instance_idx = ii;
-    out.ndc_x = pos_ndc.x;
-    out.ndc_y = pos_ndc.y;
+    out.ndc_x = ndc_x;
+    out.pixel_y = pos_px.y;
     let quad_h_ndc = quad.max.y - quad.min.y;
     let uv_h = quad.uv_max.y - quad.uv_min.y;
     out.uv_per_ndc_y = select(0., uv_h / quad_h_ndc, quad_h_ndc > 1e-6);
@@ -174,11 +174,11 @@ fn fs_effect_text(in: TextVsOut) -> @location(0) vec4<f32> {
 
     var uv = in.uv;
     var e = TextEffect();
-    var style_wave_ndc = 0.;
+    var style_wave_y = 0.;
     if effects != 0u {
         e = text_effects[in.instance_idx];
         if (effects & EFFECT_WAVE_STYLE) != 0 {
-            style_wave_ndc =
+            style_wave_y =
                 sin(in.ndc_x * e.style_wave_freq + text_globals.time * e.style_wave_speed)
                 * e.style_wave_amp;
         }
@@ -186,11 +186,11 @@ fn fs_effect_text(in: TextVsOut) -> @location(0) vec4<f32> {
 
     // Decorations (no texture sample)
     if (effects & EFFECT_UNDERLINE) != 0u
-        && in_underline_band(in.ndc_y, style_wave_ndc, quad.baseline_y, e.underline_thickness) {
+        && in_underline_band(in.pixel_y, style_wave_y, quad.baseline_y, e.underline_thickness) {
         return e.underline_color;
     }
     if (effects & EFFECT_STRIKETHROUGH) != 0u
-        && in_strike_band(in.ndc_y, style_wave_ndc, quad.midline_y, e.strike_thickness) {
+        && in_strike_band(in.pixel_y, style_wave_y, quad.midline_y, e.strike_thickness) {
         return e.strike_color;
     }
 
@@ -251,12 +251,12 @@ fn fs_effect_text(in: TextVsOut) -> @location(0) vec4<f32> {
     return vec4<f32>(color);
 }
 
-fn in_underline_band(ndc_y: f32, wave_ndc: f32, baseline_y: f32, underline_thickness: f32) -> bool {
-    let y = ndc_y + wave_ndc;
+fn in_underline_band(pixel_y: f32, wave_y: f32, baseline_y: f32, underline_thickness: f32) -> bool {
+    let y = pixel_y + wave_y;
     return y >= baseline_y && y <= baseline_y + underline_thickness;
 }
 
-fn in_strike_band(ndc_y: f32, wave_ndc: f32, midline_y: f32, strike_thickness: f32) -> bool {
-    let y = ndc_y + wave_ndc;
+fn in_strike_band(pixel_y: f32, wave_y: f32, midline_y: f32, strike_thickness: f32) -> bool {
+    let y = pixel_y + wave_y;
     return y >= midline_y - strike_thickness * 0.5 && y <= midline_y + strike_thickness * 0.5;
 }

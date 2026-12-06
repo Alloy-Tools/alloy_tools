@@ -1560,16 +1560,13 @@ impl RenderState {
         let cursor_world = Vec2::new(cx / px_per_unit, -cy / px_per_unit);
         let cursor_radius_world = 0.008;
 
-        let globals = Globals {
-            resolution: Vec2::new(res[0], res[1]),
-            camera_pos: Vec2::ZERO,
-            cursor_world,
-            view_size: 2.0,
-            aux: 0.0,
-        };
+        let globals = al_ui::common::Globals::new(res);
 
-        self.queue
-            .write_buffer(&self.globals_buffer, 0, bytemuck::bytes_of(&globals));
+        self.queue.write_buffer(
+            self.text_renderer.globals_buffer(),
+            0,
+            bytemuck::bytes_of(&globals),
+        );
         self.atlas_timeline.tick();
         self.atlases.set_atlas_time(self.atlas_timeline.time());
 

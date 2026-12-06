@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use crate::{
     text::common::{OutlineSpec, ShapedText, TextStyle},
     ui::{
@@ -10,6 +8,7 @@ use crate::{
     },
 };
 use al_math::vec::{Vec2, Vec4};
+use std::sync::Arc;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Button {
@@ -165,7 +164,12 @@ impl Widget for Button {
         }
     }
 
-    fn update(&mut self, view: NodeView, commands: &mut Vec<UiCommand>) {
+    fn update(
+        &mut self,
+        view: NodeView,
+        commands: &mut Vec<UiCommand>,
+        _: &crate::text::atlas_state::AtlasState,
+    ) {
         commands.clear();
         let bg = if self.pressed {
             self.color * 0.5

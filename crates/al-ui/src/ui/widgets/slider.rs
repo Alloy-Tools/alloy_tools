@@ -1,5 +1,8 @@
 use crate::{
-    text::common::{OutlineSpec, ShapedText, TextStyle},
+    text::{
+        atlas_state::AtlasState,
+        common::{FontError, FontHandle, OutlineSpec, ShapeOptions, ShapedText, TextStyle},
+    },
     ui::{
         event::{EventResult, UiEvent},
         renderer::{DirtyCheck, UiCommand},
@@ -30,6 +33,10 @@ pub struct Slider {
     pressed: bool,
     pressed_cache: bool,
     pending_check: bool,
+    precision: usize,
+    shaped_value: EqHashf32,
+    font: FontHandle,
+    shape_ops: ShapeOptions,
     // styling
     track_color: Vec4,
     track_height: EqHashf32,
@@ -43,9 +50,12 @@ impl Slider {
     pub fn new(
         label: impl Into<Arc<ShapedText>>,
         value_label: impl Into<Arc<ShapedText>>,
+        font: FontHandle,
+        shape_ops: ShapeOptions,
         value: impl Into<EqHashf32>,
         min: impl Into<EqHashf32>,
         max: impl Into<EqHashf32>,
+        precision: usize,
     ) -> Self {
         let label = label.into();
         let value_label = value_label.into();
@@ -66,12 +76,24 @@ impl Slider {
             pressed: false,
             pressed_cache: false,
             pending_check: true,
+            precision,
+            shaped_value: value,
+            font,
+            shape_ops,
             track_color: Vec4::new(0.20, 0.20, 0.25, 1.0),
-            track_height: EqHashf32::new(0.02),
+            track_height: EqHashf32::new(8.),
             knob_color: Vec4::new(0.55, 0.80, 1.0, 1.0),
-            knob_radius: EqHashf32::new(0.025),
-            gap: EqHashf32::new(0.02),
-            min_track_w: EqHashf32::new(0.15),
+            knob_radius: EqHashf32::new(10.),
+            gap: EqHashf32::new(15.),
+            min_track_w: EqHashf32::new(80.),
+        }
+    }
+
+    pub fn set_label(&mut self, label: impl Into<Arc<ShapedText>>) {
+        let label = label.into();
+        if !Arc::ptr_eq(&label, &self.label) {
+            self.label = label;
+            self.pending_check = true;
         }
     }
 
@@ -83,15 +105,32 @@ impl Slider {
         }
     }
 
-    pub fn set_value_label(&mut self, label: Arc<ShapedText>) {
+    pub fn set_value_label(&mut self, label: impl Into<Arc<ShapedText>>) {
+        let label = label.into();
         if !Arc::ptr_eq(&label, &self.value_label) {
             self.value_label = label;
             self.pending_check = true;
         }
     }
 
+    pub fn reshape_value_label(&mut self, atlases: &AtlasState) -> Result<ShapedText, FontError> {
+        atlases.shape(
+            &format!("{:.*}", self.precision, self.value),
+            self.font,
+            self.shape_ops,
+        )
+    }
+
     pub fn value(&self) -> EqHashf32 {
         self.value
+    }
+
+    pub fn precision(&self) -> usize {
+        self.precision
+    }
+
+    pub fn set_precision(&mut self, precision: usize) {
+        self.precision = precision;
     }
 
     fn normalize(&self) -> EqHashf32 {
@@ -104,7 +143,9 @@ impl Slider {
 
     fn value_from_x(&self, x: f32, track_x0: f32, track_w: f32) -> EqHashf32 {
         let t = ((x - track_x0) / track_w.max(1e-6)).clamp(0.0, 1.0);
-        self.min + t * (self.max - self.min)
+        let value = self.min + t * (self.max - self.min);
+        let factor = 10.0f32.powi(self.precision as i32);
+        EqHashf32::new((value * factor).round() / factor)
     }
 
     fn track_range(&self, aabb: al_math::aabb::Aabb2d) -> (EqHashf32, EqHashf32) {
@@ -217,11 +258,19 @@ impl Widget for Slider {
         }
     }
 
-    fn update(&mut self, view: NodeView, commands: &mut Vec<UiCommand>) {
+    fn update(&mut self, view: NodeView, commands: &mut Vec<UiCommand>, atlases: &AtlasState) {
         commands.clear();
         let aabb = view.aabb;
         let cy = aabb.center().y;
         let (track_x0, track_w) = self.track_range(aabb);
+
+        // Reshape value label if the value changed since last update
+        if (self.value - self.shaped_value).abs() > 1e-6 {
+            if let Ok(new_label) = self.reshape_value_label(atlases) {
+                self.value_label = Arc::new(new_label);
+                self.shaped_value = self.value;
+            }
+        }
 
         // Label (left side)
         let label_bounds = self.label.bounds();

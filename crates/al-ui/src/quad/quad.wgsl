@@ -1,7 +1,5 @@
 struct Globals {
     resolution: vec2<f32>,
-    view_size: f32,
-    _pad: f32,
 }
 
 struct UiQuad {
@@ -31,10 +29,13 @@ fn vs_quad(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
             vec2<f32>(1.0, 1.0),
             vec2<f32>(0.0, 1.0),
         );
-    let c = corners[vi];
-    let pos = mix(quad.min, quad.max, c);
+    let pos = mix(quad.min, quad.max, corners[vi]);
+
+    let ndc_x = pos.x / globals.resolution.x * 2.0 - 1.0;
+    let ndc_y = 1.0 - pos.y / globals.resolution.y * 2.0;
+
     var out: VsOut;
-    out.clip = vec4<f32>(pos.x, -pos.y, 0.0, 1.0);
+    out.clip = vec4<f32>(ndc_x, ndc_y, 0.0, 1.0);
     out.color = quad.color;
     return out;
 }

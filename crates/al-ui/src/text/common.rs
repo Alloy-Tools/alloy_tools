@@ -316,7 +316,7 @@ impl FontEntry {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AtlasHandle(u32);
 
 impl AtlasHandle {
@@ -329,7 +329,7 @@ impl AtlasHandle {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FontHandle(AtlasHandle, u32);
 
 impl FontHandle {

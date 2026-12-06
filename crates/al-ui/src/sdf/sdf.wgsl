@@ -1,7 +1,5 @@
 struct Globals {
     resolution: vec2<f32>,
-    view_size: f32,
-    _pad: f32,
 }
 
 @group(0) @binding(0)
@@ -20,8 +18,8 @@ struct VsOut {
 @vertex
 fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VsOut {
     let prim = sdf.prims[ii];
-    let pad = globals.view_size / globals.resolution.y * 6.;
-    let aabb = eval_aabb(prim, pad, globals.view_size);
+    let pad = 6.;
+    let aabb = eval_aabb(prim, pad, 1.);
 
     // Two triangles spanning [0,1]^2.
     var corners = array<vec2<f32>, 6>(
@@ -32,13 +30,12 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VsOut
             vec2<f32>(1.0, 1.0),
             vec2<f32>(0.0, 1.0),
         );
-    let c = corners[vi];
-    let world = mix(aabb.min, aabb.max, c);
-    let aspect = globals.resolution.x / globals.resolution.y;
-    let ndc = 2. * world / (globals.view_size * vec2<f32>(aspect, 1.));
+    let world = mix(aabb.min, aabb.max, corners[vi]);
+    let ndc_x = world.x / globals.resolution.x * 2.0 - 1.0;
+    let ndc_y = 1.0 - world.y / globals.resolution.y * 2.0;
 
     var out: VsOut;
-    out.clip = vec4<f32>(ndc, 0., 1.);
+    out.clip = vec4<f32>(ndc_x, ndc_y, 0., 1.);
     out.world = world;
     out.color = sdf_color(prim);
     out.prim_idx = ii;

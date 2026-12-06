@@ -4,7 +4,7 @@ use al_math::{
 };
 use al_ui::{
     common::{Align, Globals},
-    text::common::{Charset, FontSpec, ShapeOptions},
+    text::common::{Charset, FontHandle, FontSpec, ShapeOptions},
     ui::{
         event::UiEvent,
         layout::{Justify, LayoutKind, LayoutParams},
@@ -22,6 +22,7 @@ pub struct UiState {
     window_size: Vec2,
     last_cursor: Vec2,
     last_mods: winit::keyboard::ModifiersState,
+    font: FontHandle,
     play_button_id: NodeId,
     slider_id: NodeId,
 }
@@ -47,6 +48,7 @@ impl UiState {
             window_size: window_size.into(),
             last_cursor: Vec2::ZERO,
             last_mods: winit::keyboard::ModifiersState::empty(),
+            font: FontHandle::default(),
             play_button_id: NodeId::default(),
             slider_id: NodeId::default(),
         };
@@ -62,12 +64,13 @@ impl UiState {
             )
             .expect("Atlas should build")
             .1[0];
+        state.font = font;
 
         let play_label = state
             .renderer()
-            .shape("Play", font, ShapeOptions::new(0.08))
+            .shape("Play", font, ShapeOptions::new(30.))
             .unwrap();
-        let play_btn = Button::new(play_label, [0.02, 0.02], [0.3, 0.6, 0.3, 1.], false);
+        let play_btn = Button::new(play_label, [12., 8.], [0.3, 0.6, 0.3, 1.], false);
         let play_id = state.renderer_mut().tree_mut().create_node(
             LayoutKind::Row,
             LayoutParams::default(),
@@ -75,15 +78,10 @@ impl UiState {
         );
         state.play_button_id = play_id;
 
-        let slider_label = state
-            .renderer()
-            .shape("Slider", font, ShapeOptions::new(0.05))
-            .unwrap();
-        let value_label = state
-            .renderer()
-            .shape("0.50", font, ShapeOptions::new(0.05))
-            .unwrap();
-        let slider = Slider::new(slider_label, value_label, 0.5, 0., 1.);
+        let shape_ops = ShapeOptions::new(20.);
+        let slider_label = state.renderer().shape("Slider", font, shape_ops).unwrap();
+        let value_label = state.renderer().shape("0.50", font, shape_ops).unwrap();
+        let slider = Slider::new(slider_label, value_label, font, shape_ops, 0.5, 0., 1., 2);
         let slider_id = state.renderer_mut().tree_mut().create_node(
             LayoutKind::Row,
             LayoutParams::default(),
@@ -91,17 +89,15 @@ impl UiState {
         );
         state.slider_id = slider_id;
 
-        state
-            .renderer
-            .set_globals(&Globals::new(Vec2::from(state.window_size.y), 2.));
+        state.renderer.set_globals(&Globals::new(state.window_size));
 
         let root_id = state.renderer().tree().root_id();
         let tree = state.renderer_mut().tree_mut();
         tree.set_layout_params(
             tree.root_id(),
             LayoutParams::default()
-                .with_padding(Vec4::from(0.05))
-                .with_gap(0.05)
+                .with_padding(Vec4::from(8.))
+                .with_gap(8.)
                 .with_align_cross(Align::Center)
                 .with_justify_main(Justify::Center),
         );
@@ -129,7 +125,7 @@ impl UiState {
                 }
                 WidgetAction::SliderChanged(v) => {
                     if id == self.slider_id {
-                        eprintln!("Slider value changed to {v}")
+                        eprintln!("Slider value changed to {v}");
                     }
                 }
             }
@@ -148,10 +144,12 @@ impl UiState {
         }
     }
 
+    #[allow(unused)]
     pub fn resize(&mut self, window_size: Vec2) {
         self.window_size = window_size;
-        //TODO: If using pixel instead of NDC
-        //self.renderer_mut().set_viewport(Aabb2d::new(Vec2::ZERO, window_size));
+        self.renderer_mut()
+            .set_viewport(Aabb2d::new(Vec2::ZERO, window_size));
+        self.renderer_mut().set_globals(&Globals::new(window_size));
     }
 
     pub fn render(&mut self, view: &wgpu::TextureView, encoder: &mut wgpu::CommandEncoder) {

@@ -1,6 +1,5 @@
 use crate::{
-    common::Align,
-    ui::{
+    common::Align, text::atlas_state::AtlasState, ui::{
         event::{EventResult, UiEvent},
         layout::{Constraint, Justify, LayoutKind, LayoutParams},
         renderer::UiCommand,
@@ -276,15 +275,15 @@ impl UiTree {
         size
     }
 
-    pub fn run_paint(&mut self) {
+    pub fn run_paint(&mut self, atlases: &AtlasState) {
         let root = self.root;
         if !self.nodes[root.id()].paint_dirty {
             return;
         }
-        self.paint_node(root);
+        self.paint_node(root, atlases);
     }
 
-    fn paint_node(&mut self, id: NodeId) {
+    fn paint_node(&mut self, id: NodeId, atlases: &AtlasState) {
         let key = id.id();
         if !self.nodes[key].paint_dirty {
             return;
@@ -292,12 +291,12 @@ impl UiTree {
         let view = NodeView::from(&self.nodes[key]);
         let node = &mut self.nodes[key];
         if let Some(widget) = node.widget.as_mut() {
-            widget.update(view, &mut node.own_commands);
+            widget.update(view, &mut node.own_commands, atlases);
         }
         self.nodes[key].paint_dirty = false;
         let children = self.nodes[key].children.clone();
         for c in children {
-            self.paint_node(c);
+            self.paint_node(c, atlases);
         }
     }
 

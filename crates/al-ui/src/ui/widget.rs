@@ -1,7 +1,10 @@
-use crate::ui::{
-    event::{EventResult, UiEvent},
-    renderer::{DirtyCheck, UiCommand},
-    tree::{NodeView, UiNode},
+use crate::{
+    text::atlas_state::AtlasState,
+    ui::{
+        event::{EventResult, UiEvent},
+        renderer::{DirtyCheck, UiCommand},
+        tree::{NodeView, UiNode},
+    },
 };
 use al_math::{vec::Vec2, EqHashf32};
 use al_structures::traits::AsAny;
@@ -60,7 +63,7 @@ pub trait Widget: std::fmt::Debug {
         node.aabb().contains(pos)
     }
     fn on_event(&mut self, ev: &UiEvent, view: NodeView) -> OnEvent;
-    fn update(&mut self, view: NodeView, commands: &mut Vec<UiCommand>);
+    fn update(&mut self, view: NodeView, commands: &mut Vec<UiCommand>, atlases: &AtlasState);
 }
 
 pub trait WidgetBox: Widget + AsAny {
