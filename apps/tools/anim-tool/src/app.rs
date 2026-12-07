@@ -3,12 +3,8 @@ use crate::{
     ui_state::UiState,
 };
 use al_math::aabb::Aabb2d;
-use al_ui::{
-    common::Align,
-    text::common::{
-        AtlasHandle, FontHandle, LineHeight, OutlineSpec, ShapeOptions, TextInstance, TextStyle,
-        WaveSpec, WrapMode,
-    },
+use al_ui::text::common::{
+    AtlasHandle, FontHandle, OutlineSpec, ShapeOptions, TextInstance, TextStyle, WaveSpec, WrapMode,
 };
 use std::sync::Arc;
 use winit::{application::ApplicationHandler, event::WindowEvent, window::Window};
@@ -294,7 +290,7 @@ impl ApplicationHandler for App {
             },
             WindowEvent::Focused(focused) => {
                 if let Some(window) = &self.window {
-                    window.set_cursor_visible(!focused);
+                    //window.set_cursor_visible(!focused);
                 }
             }
             _ => {}

@@ -11,8 +11,11 @@ use al_structures::traits::AsAny;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum WidgetAction {
-    ButtonClicked,
-    SliderChanged(EqHashf32),
+    Clicked,
+    TextChanged,
+    FloatChanged(EqHashf32),
+    BoolChanged(bool),
+    IntChanged(i32),
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -59,6 +62,9 @@ impl<T: WidgetBox + 'static> From<T> for Box<dyn WidgetBox> {
 pub trait Widget: std::fmt::Debug {
     fn dirty_check(&mut self) -> DirtyCheck;
     fn preferred_size(&self, node: &UiNode, max: Vec2) -> Vec2;
+    fn content_offset(&self) -> Vec2 {
+        Vec2::ZERO
+    }
     fn hit_test(&self, node: &UiNode, pos: Vec2) -> bool {
         node.aabb().contains(pos)
     }

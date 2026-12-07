@@ -227,7 +227,7 @@ impl Widget for Slider {
                     self.value = new_value;
                     self.pending_check = true;
                     let action = if changed {
-                        Some(WidgetAction::SliderChanged(new_value))
+                        Some(WidgetAction::FloatChanged(new_value))
                     } else {
                         None
                     };
@@ -242,7 +242,7 @@ impl Widget for Slider {
                 self.value = new_value;
                 self.pending_check |= changed;
                 let action = if changed {
-                    Some(WidgetAction::SliderChanged(new_value))
+                    Some(WidgetAction::FloatChanged(new_value))
                 } else {
                     None
                 };

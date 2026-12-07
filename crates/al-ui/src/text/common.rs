@@ -671,7 +671,7 @@ impl ShapeOptions {
 }
 
 /// A shaped, laid-out text — reusable across frames.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ShapedText {
     quads: Vec<TextQuad>,
     effects: Vec<TextEffect>,

@@ -11,7 +11,7 @@ use al_ui::{
         renderer::UiRenderer,
         tree::NodeId,
         widget::WidgetAction,
-        widgets::{Button, Slider},
+        widgets::{Button, Slider, TextInput},
     },
 };
 
@@ -25,6 +25,7 @@ pub struct UiState {
     font: FontHandle,
     play_button_id: NodeId,
     slider_id: NodeId,
+    text_id: NodeId,
 }
 
 impl UiState {
@@ -51,6 +52,7 @@ impl UiState {
             font: FontHandle::default(),
             play_button_id: NodeId::default(),
             slider_id: NodeId::default(),
+            text_id: NodeId::default(),
         };
         let font = state
             .renderer_mut()
@@ -66,33 +68,53 @@ impl UiState {
             .1[0];
         state.font = font;
 
-        let play_label = state
-            .renderer()
-            .shape("Play", font, ShapeOptions::new(30.))
-            .unwrap();
-        let play_btn = Button::new(play_label, [12., 8.], [0.3, 0.6, 0.3, 1.], false);
-        let play_id = state.renderer_mut().tree_mut().create_node(
-            LayoutKind::Row,
-            LayoutParams::default(),
-            Some(play_btn),
-        );
-        state.play_button_id = play_id;
+        // Button
+        {
+            let play_label = state
+                .renderer()
+                .shape("Play", font, ShapeOptions::new(30.))
+                .unwrap();
+            let play_btn = Button::new(play_label, [12., 8.], [0.3, 0.6, 0.3, 1.], false);
+            state.play_button_id = state.renderer_mut().tree_mut().create_node(
+                LayoutKind::Row,
+                LayoutParams::default(),
+                Some(play_btn),
+            );
+        }
 
-        let shape_ops = ShapeOptions::new(20.);
-        let slider_label = state.renderer().shape("Slider", font, shape_ops).unwrap();
-        let value_label = state.renderer().shape("0.50", font, shape_ops).unwrap();
-        let slider = Slider::new(slider_label, value_label, font, shape_ops, 0.5, 0., 1., 2);
-        let slider_id = state.renderer_mut().tree_mut().create_node(
-            LayoutKind::Row,
-            LayoutParams::default(),
-            Some(slider),
-        );
-        state.slider_id = slider_id;
+        // Slider
+        {
+            let shape_ops = ShapeOptions::new(20.);
+            let slider_label = state.renderer().shape("Slider", font, shape_ops).unwrap();
+            let value_label = state.renderer().shape("0.50", font, shape_ops).unwrap();
+            let slider = Slider::new(slider_label, value_label, font, shape_ops, 0.5, 0., 1., 2);
+            state.slider_id = state.renderer_mut().tree_mut().create_node(
+                LayoutKind::Row,
+                LayoutParams::default(),
+                Some(slider),
+            );
+        }
 
-        state.renderer.set_globals(&Globals::new(state.window_size));
+        // Text input
+        {
+            let shape_ops = ShapeOptions::new(20.);
+            let text_input = TextInput::new(
+                state
+                    .renderer()
+                    .shape("Type Here", font, shape_ops)
+                    .unwrap(),
+                font,
+                shape_ops,
+            );
+            state.text_id = state.renderer_mut().tree_mut().create_node(
+                LayoutKind::Row,
+                LayoutParams::default(),
+                Some(text_input),
+            );
+        }
 
         let root_id = state.renderer().tree().root_id();
-        let tree = state.renderer_mut().tree_mut();
+        let tree = state.renderer.tree_mut();
         tree.set_layout_params(
             tree.root_id(),
             LayoutParams::default()
@@ -101,9 +123,12 @@ impl UiState {
                 .with_align_cross(Align::Center)
                 .with_justify_main(Justify::Center),
         );
-        tree.add_child(root_id, play_id);
-        tree.add_child(root_id, slider_id);
+        tree.add_child(root_id, state.play_button_id);
+        tree.add_child(root_id, state.slider_id);
+        tree.add_child(root_id, state.text_id);
 
+        // Set globals once at start
+        state.renderer.set_globals(&Globals::new(state.window_size));
         state
     }
 
@@ -118,16 +143,19 @@ impl UiState {
     pub fn update(&mut self) {
         for (id, action) in self.renderer_mut().take_actions() {
             match action {
-                WidgetAction::ButtonClicked => {
+                WidgetAction::Clicked => {
                     if id == self.play_button_id {
                         eprintln!("Button Pressed");
                     }
                 }
-                WidgetAction::SliderChanged(v) => {
+                WidgetAction::FloatChanged(v) => {
                     if id == self.slider_id {
                         eprintln!("Slider value changed to {v}");
                     }
                 }
+                WidgetAction::BoolChanged(v) => eprintln!("Bool changed to {v}"),
+                WidgetAction::IntChanged(v) => eprintln!("Int changed to {v}"),
+                _ => {}
             }
         }
     }

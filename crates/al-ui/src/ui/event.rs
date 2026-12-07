@@ -123,15 +123,19 @@ impl UiEvent {
                 None
             }
             WindowEvent::KeyboardInput { event, .. } => {
-                let mods = Mods::new(last_mods.shift_key(), last_mods.control_key(), last_mods.alt_key(), last_mods.super_key());
+                let mods = Mods::new(
+                    last_mods.shift_key(),
+                    last_mods.control_key(),
+                    last_mods.alt_key(),
+                    last_mods.super_key(),
+                );
                 if let winit::keyboard::PhysicalKey::Code(key) = event.physical_key {
                     match event.state {
                         ElementState::Pressed => {
-                            //Some(UiEvent::KeyDown { key, mods })
-                            event
-                                .text
-                                .as_ref()
-                                .and_then(|t| t.chars().next().map(|ch| UiEvent::TextInput { ch }))
+                            match event.text.as_ref().and_then(|t| t.chars().next()) {
+                                Some(ch) if !ch.is_control() => Some(UiEvent::TextInput { ch }),
+                                _ => Some(UiEvent::KeyDown { key, mods }),
+                            }
                         }
                         ElementState::Released => Some(UiEvent::KeyUp { key, mods }),
                     }

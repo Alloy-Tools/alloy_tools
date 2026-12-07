@@ -1,4 +1,12 @@
+use crate::ui::tree::NodeId;
 use al_math::vec::Vec2;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum UiError {
+    MissingNode(NodeId),
+    NoWidget(NodeId),
+    WrongWidgetType(NodeId),
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Align {

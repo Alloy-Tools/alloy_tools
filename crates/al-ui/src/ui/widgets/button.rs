@@ -149,7 +149,7 @@ impl Widget for Button {
                         OnEvent::new(
                             EventResult::Handled,
                             true,
-                            Some(crate::ui::widget::WidgetAction::ButtonClicked),
+                            Some(crate::ui::widget::WidgetAction::Clicked),
                         )
                     } else {
                         //REVIEW: Should this be `Ignored` instead since nothing used it?
