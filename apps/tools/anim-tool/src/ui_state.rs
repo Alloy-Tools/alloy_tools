@@ -11,7 +11,7 @@ use al_ui::{
         renderer::UiRenderer,
         tree::NodeId,
         widget::WidgetAction,
-        widgets::{Button, Slider, TextInput},
+        widgets::{Button, Slider, TextInput, Tooltip},
     },
 };
 
@@ -26,6 +26,8 @@ pub struct UiState {
     play_button_id: NodeId,
     slider_id: NodeId,
     text_id: NodeId,
+    //scroll_id: NodeId,
+    tooltip_id: NodeId,
 }
 
 impl UiState {
@@ -53,6 +55,8 @@ impl UiState {
             play_button_id: NodeId::default(),
             slider_id: NodeId::default(),
             text_id: NodeId::default(),
+            //scroll_id: NodeId::default(),
+            tooltip_id: NodeId::default(),
         };
         let font = state
             .renderer_mut()
@@ -113,6 +117,26 @@ impl UiState {
             );
         }
 
+        // Scroll
+        {
+            //let scroll = Scroll::new([0., 0.], None);
+        }
+
+        // Tooltip
+        {
+            let tooltip = Tooltip::new(
+                state
+                    .renderer
+                    .shape("This is a tooltip example.", font, ShapeOptions::new(24.))
+                    .unwrap(),
+            );
+            state.tooltip_id = state.renderer_mut().tree_mut().create_node(
+                LayoutKind::Absolute,
+                LayoutParams::default(),
+                Some(tooltip),
+            );
+        }
+
         let root_id = state.renderer().tree().root_id();
         let tree = state.renderer.tree_mut();
         tree.set_layout_params(
@@ -122,10 +146,12 @@ impl UiState {
                 .with_gap(8.)
                 .with_align_cross(Align::Center)
                 .with_justify_main(Justify::Center),
-        );
-        tree.add_child(root_id, state.play_button_id);
-        tree.add_child(root_id, state.slider_id);
-        tree.add_child(root_id, state.text_id);
+        )
+        .unwrap();
+        tree.add_child(root_id, state.play_button_id).unwrap();
+        tree.add_child(root_id, state.slider_id).unwrap();
+        tree.add_child(root_id, state.text_id).unwrap();
+        tree.add_child(root_id, state.tooltip_id).unwrap();
 
         // Set globals once at start
         state.renderer.set_globals(&Globals::new(state.window_size));
@@ -180,7 +206,38 @@ impl UiState {
         self.renderer_mut().set_globals(&Globals::new(window_size));
     }
 
-    pub fn render(&mut self, view: &wgpu::TextureView, encoder: &mut wgpu::CommandEncoder) {
+    pub fn render(
+        &mut self,
+        view: &wgpu::TextureView,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> Result<(), al_ui::common::UiError> {
+        if let Some(hovered) = self.renderer.tree().hovered() {
+            if hovered == self.play_button_id {
+                //TODO: have tooltip set own aabb
+                let size = self
+                    .renderer()
+                    .tree()
+                    .node(self.tooltip_id)
+                    .and_then(|n| n.widget().map(|w| w.preferred_size(n, Vec2::ZERO)))
+                    .unwrap_or(Vec2::new(120.0, 24.0));
+                let pos = self.last_cursor + Vec2::new(15.0, 15.0);
+                let aabb = Aabb2d::new(pos, pos + size);
+                self.renderer
+                    .tree_mut()
+                    .set_node_aabb(self.tooltip_id, aabb)?;
+                self.renderer
+                    .tree_mut()
+                    .with_widget(self.tooltip_id, |t: &mut Tooltip| t.show())?;
+            } else {
+                self.renderer
+                    .tree_mut()
+                    .with_widget(self.tooltip_id, |t: &mut Tooltip| t.hide())?;
+            }
+        } else {
+            self.renderer
+                .tree_mut()
+                .with_widget(self.tooltip_id, |t: &mut Tooltip| t.hide())?;
+        }
         self.renderer_mut().render(view, encoder)
     }
 }

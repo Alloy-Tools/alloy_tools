@@ -282,17 +282,17 @@ impl ApplicationHandler for App {
                         };
                         let view = surface_texture.texture.create_view(&Default::default());
                         let mut encoder = rs.device.create_command_encoder(&Default::default());
-                        state.render(&view, &mut encoder);
+                        state.render(&view, &mut encoder).unwrap();
                         rs.queue.submit(Some(encoder.finish()));
                         rs.queue.present(surface_texture);
                     }
                 }
             },
-            WindowEvent::Focused(focused) => {
+            /*WindowEvent::Focused(focused) => {
                 if let Some(window) = &self.window {
-                    //window.set_cursor_visible(!focused);
+                    window.set_cursor_visible(!focused);
                 }
-            }
+            }*/
             _ => {}
         }
         match &mut self.state {

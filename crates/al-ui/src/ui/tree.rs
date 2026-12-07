@@ -69,6 +69,22 @@ impl UiTree {
         &self.nodes[self.root.id()]
     }
 
+    pub fn hovered(&self) -> Option<NodeId> {
+        self.hovered
+    }
+
+    pub fn capture(&self) -> Option<NodeId> {
+        self.capture
+    }
+
+    pub fn focused(&self) -> Option<NodeId> {
+        self.focused
+    }
+
+    pub fn focus_visible(&self) -> bool {
+        self.focus_visible
+    }
+
     pub fn create_node(
         &mut self,
         kind: LayoutKind,
@@ -195,7 +211,7 @@ impl UiTree {
         self.mark_layout_dirty(parent)
     }
 
-    fn set_child_aabb(&mut self, id: NodeId, new_aabb: Aabb2d) -> Result<(), UiError> {
+    pub fn set_node_aabb(&mut self, id: NodeId, new_aabb: Aabb2d) -> Result<(), UiError> {
         let node = self.node_mut(id).ok_or(UiError::MissingNode(id))?;
         if node.aabb != new_aabb {
             node.aabb = new_aabb;
@@ -256,6 +272,14 @@ impl UiTree {
         root.aabb = viewport;
         let _ = self.layout_node(id, Constraint::Tight(viewport.size()));
         Ok(())
+    }
+
+    fn is_absolute(&self, id: NodeId) -> bool {
+        if let Some(node) = self.node(id) {
+            node.layout_kind == LayoutKind::Absolute
+        } else {
+            false
+        }
     }
 
     fn layout_node(&mut self, id: NodeId, constraint: Constraint) -> Result<Vec2, UiError> {
@@ -355,7 +379,13 @@ impl UiTree {
 
         let child_sizes = children
             .iter()
-            .map(|&c| self.layout_node(c, Constraint::Loose))
+            .map(|&c| {
+                if !self.is_absolute(c) {
+                    self.layout_node(c, Constraint::Loose)
+                } else {
+                    Ok(Vec2::ZERO)
+                }
+            })
             .collect::<Result<Vec<_>, _>>()?;
 
         let gap = params.gap().inner();
@@ -420,10 +450,9 @@ impl UiTree {
                     Vec2::new(x, origin.y + pad.x + cross_offset),
                     Vec2::new(x + final_w, origin.y + pad.x + cross_offset + child_h),
                 );
-                self.set_child_aabb(c, child_aabb)?;
+                self.set_node_aabb(c, child_aabb)?;
+                x += final_w + gap;
             }
-            //REVIEW: Should absolute positioned items affect the layout?
-            x += final_w + gap;
         }
 
         Ok(own_size)
@@ -444,7 +473,13 @@ impl UiTree {
 
         let child_sizes = children
             .iter()
-            .map(|&c| self.layout_node(c, Constraint::Loose))
+            .map(|&c| {
+                if !self.is_absolute(c) {
+                    self.layout_node(c, Constraint::Loose)
+                } else {
+                    Ok(Vec2::ZERO)
+                }
+            })
             .collect::<Result<Vec<_>, _>>()?;
 
         let gap = params.gap().inner();
@@ -510,10 +545,9 @@ impl UiTree {
                     Vec2::new(origin.x + pad.w + cross_offset, y),
                     Vec2::new(origin.x + pad.w + cross_offset + child_w, y + final_h),
                 );
-                self.set_child_aabb(c, child_aabb)?;
+                self.set_node_aabb(c, child_aabb)?;
+                y += final_h + gap;
             }
-            //REVIEW: Should absolute positioned items affect the layout?
-            y += final_h + gap;
         }
 
         Ok(own_size)
@@ -680,7 +714,6 @@ pub struct UiNode {
     id: NodeId,
     parent: Option<NodeId>,
     children: Vec<NodeId>,
-    //REVIEW: Does this need Option?
     widget: Option<Box<dyn WidgetBox>>,
 
     // Layout
@@ -733,5 +766,9 @@ impl UiNode {
 
     pub fn own_commands_mut(&mut self) -> &mut Vec<UiCommand> {
         &mut self.own_commands
+    }
+
+    pub fn widget(&self) -> Option<&dyn WidgetBox> {
+        self.widget.as_ref().map(AsRef::as_ref)
     }
 }

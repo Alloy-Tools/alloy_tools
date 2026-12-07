@@ -1,16 +1,9 @@
 use crate::{
-    common::Globals,
-    quad::QuadRenderer,
-    sdf::SdfRenderer,
-    text::{
-        atlas_generator::AtlasGenConfig,
-        atlas_state::AtlasState,
-        common::{
+    common::{Globals, UiError}, quad::QuadRenderer, sdf::SdfRenderer, text::{
+        TextRenderer, atlas_generator::AtlasGenConfig, atlas_state::AtlasState, common::{
             AtlasHandle, FontError, FontHandle, FontSpec, ShapeOptions, ShapedText, TextStyle,
         },
-        TextRenderer,
-    },
-    ui::{
+    }, ui::{
         event::UiEvent,
         tree::{NodeId, UiTree},
         widget::WidgetAction,
@@ -335,27 +328,28 @@ impl UiRenderer {
             .write_buffer(&self.batcher.globals, 0, bytemuck::bytes_of(globals));
     }
 
-    pub fn render(&mut self, view: &wgpu::TextureView, encoder: &mut wgpu::CommandEncoder) {
+    pub fn render(&mut self, view: &wgpu::TextureView, encoder: &mut wgpu::CommandEncoder) -> Result<(), UiError> {
         for ev in self.pending_events.drain(..) {
-            self.tree.route_event(ev);
+            self.tree.route_event(ev)?;
         }
 
-        self.tree.run_layout(self.viewport);
-        self.tree.propagate_clip(None);
-        self.tree.run_paint(&self.batcher.atlases);
-        self.tree.collect_commands(&mut self.commands);
+        self.tree.run_layout(self.viewport)?;
+        self.tree.propagate_clip(None)?;
+        self.tree.run_paint(&self.batcher.atlases)?;
+        self.tree.collect_commands(&mut self.commands)?;
 
         self.batcher
             .render(&mut self.commands, &self.queue, view, encoder);
+        Ok(())
     }
 
     pub fn viewport(&self) -> Aabb2d {
         self.viewport
     }
 
-    pub fn set_viewport(&mut self, viewport: Aabb2d) {
+    pub fn set_viewport(&mut self, viewport: Aabb2d) -> Result<(), UiError> {
         self.viewport = viewport;
-        self.tree.mark_layout_dirty(self.tree.root_id());
+        self.tree.mark_layout_dirty(self.tree.root_id())
     }
 
     pub fn push_event(&mut self, ev: UiEvent) {
