@@ -34,6 +34,11 @@ macro_rules! define_vec_impls {
                 }
             }
 
+            #[inline(always)]
+            pub fn splat(value: f32) -> Self {
+                Self::from_array([value; $dim])
+            }
+
             #[must_use]
             #[inline(always)]
             pub fn to_array(self) -> [f32; $dim] {
@@ -175,7 +180,14 @@ macro_rules! define_vec_impls {
         impl From<f32> for $struct_name {
             #[inline]
             fn from(value: f32) -> Self {
-                Self::from_array([value; $dim])
+                Self::splat(value)
+            }
+        }
+
+        impl From<EqHashf32> for $struct_name {
+            #[inline]
+            fn from(value: EqHashf32) -> Self {
+                Self::splat(value.inner())
             }
         }
 

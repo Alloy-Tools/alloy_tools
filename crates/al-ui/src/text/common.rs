@@ -675,6 +675,7 @@ impl ShapeOptions {
 pub struct ShapedText {
     quads: Vec<TextQuad>,
     effects: Vec<TextEffect>,
+    cursor_stops: Vec<EqHashf32>,
     bounds: Aabb2d,
     line_count: usize,
     atlas: AtlasHandle,
@@ -684,6 +685,7 @@ impl ShapedText {
     pub fn new(
         quads: Vec<TextQuad>,
         effects: Vec<TextEffect>,
+        cursor_stops: Vec<EqHashf32>,
         bounds: Aabb2d,
         line_count: usize,
         atlas: AtlasHandle,
@@ -691,6 +693,7 @@ impl ShapedText {
         Self {
             quads,
             effects,
+            cursor_stops,
             bounds,
             line_count,
             atlas,
@@ -703,6 +706,10 @@ impl ShapedText {
 
     pub fn effects(&self) -> &[TextEffect] {
         &self.effects
+    }
+
+    pub fn cursor_stops(&self) -> &[EqHashf32] {
+        &self.cursor_stops
     }
 
     pub fn bounds(&self) -> Aabb2d {

@@ -3,7 +3,7 @@ use crate::{
     ui::{
         renderer::{DirtyCheck, UiCommand},
         tree::{NodeView, UiNode},
-        widget::{OnEvent, Widget},
+        widget::Widget,
     },
 };
 use al_math::vec::{Vec2, Vec4};
@@ -65,7 +65,7 @@ impl Tooltip {
 
 impl Widget for Tooltip {
     fn dirty_check(&mut self) -> DirtyCheck {
-        let mut check = DirtyCheck::default();
+        let mut check = DirtyCheck::new();
         if !self.pending_check {
             return check;
         }
@@ -87,10 +87,6 @@ impl Widget for Tooltip {
 
     fn hit_test(&self, _node: &UiNode, _pos: Vec2) -> bool {
         false
-    }
-
-    fn on_event(&mut self, _: &crate::ui::event::UiEvent, _: NodeView) -> OnEvent {
-        OnEvent::new(crate::ui::event::EventResult::Ignored, false, None)
     }
 
     fn update(

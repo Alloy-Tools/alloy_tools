@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use al_math::{
     aabb::Aabb2d,
     vec::{Vec2, Vec4},
@@ -11,7 +13,7 @@ use al_ui::{
         renderer::UiRenderer,
         tree::NodeId,
         widget::WidgetAction,
-        widgets::{Button, Slider, TextInput, Tooltip},
+        widgets::{Button, Checkbox, Label, ProgressBar, Slider, TextInput},
     },
 };
 
@@ -23,11 +25,7 @@ pub struct UiState {
     last_cursor: Vec2,
     last_mods: winit::keyboard::ModifiersState,
     font: FontHandle,
-    play_button_id: NodeId,
-    slider_id: NodeId,
-    text_id: NodeId,
-    //scroll_id: NodeId,
-    tooltip_id: NodeId,
+    ids: HashMap<String, NodeId>,
 }
 
 impl UiState {
@@ -52,11 +50,7 @@ impl UiState {
             last_cursor: Vec2::ZERO,
             last_mods: winit::keyboard::ModifiersState::empty(),
             font: FontHandle::default(),
-            play_button_id: NodeId::default(),
-            slider_id: NodeId::default(),
-            text_id: NodeId::default(),
-            //scroll_id: NodeId::default(),
-            tooltip_id: NodeId::default(),
+            ids: HashMap::new(),
         };
         let font = state
             .renderer_mut()
@@ -71,87 +65,146 @@ impl UiState {
             .expect("Atlas should build")
             .1[0];
         state.font = font;
-
-        // Button
-        {
-            let play_label = state
-                .renderer()
-                .shape("Play", font, ShapeOptions::new(30.))
-                .unwrap();
-            let play_btn = Button::new(play_label, [12., 8.], [0.3, 0.6, 0.3, 1.], false);
-            state.play_button_id = state.renderer_mut().tree_mut().create_node(
-                LayoutKind::Row,
-                LayoutParams::default(),
-                Some(play_btn),
-            );
-        }
-
-        // Slider
-        {
-            let shape_ops = ShapeOptions::new(20.);
-            let slider_label = state.renderer().shape("Slider", font, shape_ops).unwrap();
-            let value_label = state.renderer().shape("0.50", font, shape_ops).unwrap();
-            let slider = Slider::new(slider_label, value_label, font, shape_ops, 0.5, 0., 1., 2);
-            state.slider_id = state.renderer_mut().tree_mut().create_node(
-                LayoutKind::Row,
-                LayoutParams::default(),
-                Some(slider),
-            );
-        }
-
-        // Text input
-        {
-            let shape_ops = ShapeOptions::new(20.);
-            let text_input = TextInput::new(
-                state
-                    .renderer()
-                    .shape("Type Here", font, shape_ops)
-                    .unwrap(),
-                font,
-                shape_ops,
-            );
-            state.text_id = state.renderer_mut().tree_mut().create_node(
-                LayoutKind::Row,
-                LayoutParams::default(),
-                Some(text_input),
-            );
-        }
-
-        // Scroll
-        {
-            //let scroll = Scroll::new([0., 0.], None);
-        }
-
-        // Tooltip
-        {
-            let tooltip = Tooltip::new(
-                state
-                    .renderer
-                    .shape("This is a tooltip example.", font, ShapeOptions::new(24.))
-                    .unwrap(),
-            );
-            state.tooltip_id = state.renderer_mut().tree_mut().create_node(
-                LayoutKind::Absolute,
-                LayoutParams::default(),
-                Some(tooltip),
-            );
-        }
-
         let root_id = state.renderer().tree().root_id();
+
+        let button_shape = state
+            .renderer
+            .shape("Play", font, ShapeOptions::new(30.))
+            .unwrap();
+        state.ids.insert(
+            "Button".into(),
+            state.renderer.tree_mut().create_node(
+                LayoutKind::Row,
+                LayoutParams::default(),
+                Some(Button::new(
+                    button_shape,
+                    [12., 8.],
+                    [0.3, 0.6, 0.3, 1.],
+                    false,
+                )),
+            ),
+        );
+
+        let slider_shape_ops = ShapeOptions::new(20.);
+        let slider_shape = state
+            .renderer()
+            .shape("Slider", font, slider_shape_ops)
+            .unwrap();
+        let slider_value_shape = state
+            .renderer()
+            .shape("0.50", font, slider_shape_ops)
+            .unwrap();
+        state.ids.insert(
+            "Slider".into(),
+            state.renderer.tree_mut().create_node(
+                LayoutKind::Row,
+                LayoutParams::default(),
+                Some(Slider::new(
+                    slider_shape,
+                    slider_value_shape,
+                    font,
+                    slider_shape_ops,
+                    0.5,
+                    0.,
+                    1.,
+                    2,
+                )),
+            ),
+        );
+
+        let text_shape_ops = ShapeOptions::new(20.);
+        let text_shape = state
+            .renderer
+            .shape("Type Here", font, text_shape_ops)
+            .unwrap();
+        state.ids.insert(
+            "Text".into(),
+            state.renderer.tree_mut().create_node(
+                LayoutKind::Row,
+                LayoutParams::default(),//.with_clip_to_self(true),
+                Some(TextInput::new(text_shape, font, text_shape_ops, 120.)),
+            ),
+        );
+
+        let tooltip_shape = state
+            .renderer
+            .shape("This is a tooltip example.", font, ShapeOptions::new(24.))
+            .unwrap();
+        let tooltip_id = state.renderer_mut().tree_mut().create_node(
+            LayoutKind::Absolute,
+            LayoutParams::default(),
+            Some(al_ui::ui::widgets::Tooltip::new(tooltip_shape)),
+        );
+        state.ids.insert("Tooltip".into(), tooltip_id);
+
+        let label_shape = state
+            .renderer
+            .shape("Label", font, ShapeOptions::new(30.))
+            .unwrap();
+        state.ids.insert(
+            "Label".into(),
+            state.renderer.tree_mut().create_node(
+                LayoutKind::Row,
+                LayoutParams::default(),
+                Some(Label::new(label_shape, Vec4::ONE)),
+            ),
+        );
+
+        let checkbox_shape = state
+            .renderer
+            .shape("Checkbox", font, ShapeOptions::new(30.))
+            .unwrap();
+        state.ids.insert(
+            "Checkbox".into(),
+            state.renderer.tree_mut().create_node(
+                LayoutKind::Row,
+                LayoutParams::default(),
+                Some(Checkbox::new(
+                    checkbox_shape,
+                    20.,
+                    10.,
+                    Vec4::ONE,
+                    Vec4::ONE,
+                    [0., 0., 0., 1.],
+                    false,
+                    false,
+                )),
+            ),
+        );
+        state.ids.insert(
+            "Progress".into(),
+            state.renderer.tree_mut().create_node(
+                LayoutKind::Row,
+                LayoutParams::default(),
+                Some(ProgressBar::new(120., 0., Vec4::ONE, [1., 0., 0., 1.], 20.)),
+            ),
+        );
+
         let tree = state.renderer.tree_mut();
+        tree.add_child(root_id, *state.ids.get("Button").unwrap())
+            .unwrap();
+        tree.add_child(root_id, *state.ids.get("Slider").unwrap())
+            .unwrap();
+        tree.add_child(root_id, *state.ids.get("Text").unwrap())
+            .unwrap();
+        tree.add_child(root_id, *state.ids.get("Tooltip").unwrap())
+            .unwrap();
+        tree.add_child(root_id, *state.ids.get("Label").unwrap())
+            .unwrap();
+        tree.add_child(root_id, *state.ids.get("Checkbox").unwrap())
+            .unwrap();
+        tree.add_child(root_id, *state.ids.get("Progress").unwrap())
+            .unwrap();
+
         tree.set_layout_params(
             tree.root_id(),
             LayoutParams::default()
                 .with_padding(Vec4::from(8.))
-                .with_gap(8.)
+                .with_gap(40.)
                 .with_align_cross(Align::Center)
                 .with_justify_main(Justify::Center),
         )
         .unwrap();
-        tree.add_child(root_id, state.play_button_id).unwrap();
-        tree.add_child(root_id, state.slider_id).unwrap();
-        tree.add_child(root_id, state.text_id).unwrap();
-        tree.add_child(root_id, state.tooltip_id).unwrap();
 
         // Set globals once at start
         state.renderer.set_globals(&Globals::new(state.window_size));
@@ -166,16 +219,23 @@ impl UiState {
         &mut self.renderer
     }
 
-    pub fn update(&mut self) {
+    pub fn update(&mut self, time: f32) {
+        let time_01 = (time * 0.5).rem_euclid(1.);
+        self.renderer
+            .tree_mut()
+            .with_widget(*self.ids.get("Progress").unwrap(), |p: &mut ProgressBar| {
+                p.set_value(time_01)
+            })
+            .unwrap();
         for (id, action) in self.renderer_mut().take_actions() {
             match action {
                 WidgetAction::Clicked => {
-                    if id == self.play_button_id {
+                    if id == *self.ids.get("Button").unwrap() {
                         eprintln!("Button Pressed");
                     }
                 }
                 WidgetAction::FloatChanged(v) => {
-                    if id == self.slider_id {
+                    if id == *self.ids.get("Slider").unwrap() {
                         eprintln!("Slider value changed to {v}");
                     }
                 }
@@ -212,31 +272,34 @@ impl UiState {
         encoder: &mut wgpu::CommandEncoder,
     ) -> Result<(), al_ui::common::UiError> {
         if let Some(hovered) = self.renderer.tree().hovered() {
-            if hovered == self.play_button_id {
-                //TODO: have tooltip set own aabb
+            if hovered == *self.ids.get("Button").unwrap() {
+                //TODO: have tooltip set own aabb with just cursor pos input
                 let size = self
                     .renderer()
                     .tree()
-                    .node(self.tooltip_id)
+                    .node(*self.ids.get("Tooltip").unwrap())
                     .and_then(|n| n.widget().map(|w| w.preferred_size(n, Vec2::ZERO)))
-                    .unwrap_or(Vec2::new(120.0, 24.0));
+                    .unwrap_or(Vec2::new(120., 24.));
                 let pos = self.last_cursor + Vec2::new(15.0, 15.0);
                 let aabb = Aabb2d::new(pos, pos + size);
                 self.renderer
                     .tree_mut()
-                    .set_node_aabb(self.tooltip_id, aabb)?;
-                self.renderer
-                    .tree_mut()
-                    .with_widget(self.tooltip_id, |t: &mut Tooltip| t.show())?;
+                    .set_node_aabb(*self.ids.get("Tooltip").unwrap(), aabb)?;
+                self.renderer.tree_mut().with_widget(
+                    *self.ids.get("Tooltip").unwrap(),
+                    |t: &mut al_ui::ui::widgets::Tooltip| t.show(),
+                )?;
             } else {
-                self.renderer
-                    .tree_mut()
-                    .with_widget(self.tooltip_id, |t: &mut Tooltip| t.hide())?;
+                self.renderer.tree_mut().with_widget(
+                    *self.ids.get("Tooltip").unwrap(),
+                    |t: &mut al_ui::ui::widgets::Tooltip| t.hide(),
+                )?;
             }
         } else {
-            self.renderer
-                .tree_mut()
-                .with_widget(self.tooltip_id, |t: &mut Tooltip| t.hide())?;
+            self.renderer.tree_mut().with_widget(
+                *self.ids.get("Tooltip").unwrap(),
+                |t: &mut al_ui::ui::widgets::Tooltip| t.hide(),
+            )?;
         }
         self.renderer_mut().render(view, encoder)
     }

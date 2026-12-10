@@ -1,11 +1,21 @@
 mod button;
+mod checkbox;
+mod content;
+mod label;
+mod panel;
+mod progress_bar;
+mod scroll;
 mod slider;
 mod text_input;
-mod scroll;
 mod tooltip;
 
 pub use button::Button;
+pub use checkbox::Checkbox;
+pub use content::Content;
+pub use label::Label;
+pub use panel::Panel;
+pub use progress_bar::ProgressBar;
+pub use scroll::Scroll;
 pub use slider::Slider;
 pub use text_input::TextInput;
-pub use scroll::Scroll;
 pub use tooltip::Tooltip;

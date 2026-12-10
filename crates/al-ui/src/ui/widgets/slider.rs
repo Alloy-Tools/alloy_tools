@@ -97,8 +97,22 @@ impl Slider {
         }
     }
 
-    pub fn set_value(&mut self, v: f32) {
-        let v = EqHashf32::new(v).clamp(self.min, self.max);
+    pub fn set_hovered(&mut self, hovered: bool) {
+        if hovered != self.hovered {
+            self.hovered = hovered;
+            self.pending_check = true;
+        }
+    }
+
+    pub fn set_pressed(&mut self, pressed: bool) {
+        if pressed != self.pressed {
+            self.pressed = pressed;
+            self.pending_check = true;
+        }
+    }
+
+    pub fn set_value(&mut self, v: impl Into<EqHashf32>) {
+        let v = v.into().clamp(self.min, self.max);
         if (v - self.value).abs() > 1e-6 {
             self.value = v;
             self.pending_check = true;
@@ -159,7 +173,7 @@ impl Slider {
 
 impl Widget for Slider {
     fn dirty_check(&mut self) -> DirtyCheck {
-        let mut check = DirtyCheck::default();
+        let mut check = DirtyCheck::new();
         if !self.pending_check {
             return check;
         }
@@ -201,6 +215,7 @@ impl Widget for Slider {
         )
     }
 
+    //TODO: move status chanegs into functions like button
     fn on_event(&mut self, ev: &UiEvent, view: NodeView) -> OnEvent {
         let aabb = view.aabb;
         let (track_x0, track_w) = self.track_range(aabb);
@@ -208,29 +223,27 @@ impl Widget for Slider {
         match ev {
             UiEvent::CursorEntered => {
                 let changed = !self.hovered;
-                self.hovered = true;
-                self.pending_check |= changed;
+                self.set_hovered(true);
                 OnEvent::new(EventResult::Ignored, changed, None)
             }
             UiEvent::CursorLeft => {
                 let changed = self.hovered || self.pressed;
-                self.hovered = false;
-                self.pressed = false;
-                self.pending_check |= changed;
+                self.set_hovered(false);
+                self.set_pressed(false);
                 OnEvent::new(EventResult::Ignored, changed, None)
             }
             UiEvent::PointerDown { button: 0, pos } => {
                 if aabb.contains(*pos) {
-                    self.pressed = true;
+                    self.set_pressed(true);
                     let new_value = self.value_from_x(pos.x, track_x0.inner(), track_w.inner());
                     let changed = (new_value - self.value).abs() > 1e-6;
-                    self.value = new_value;
-                    self.pending_check = true;
+                    self.set_value(new_value);
                     let action = if changed {
                         Some(WidgetAction::FloatChanged(new_value))
                     } else {
                         None
                     };
+                    //TODO: add `if self.focus_on_click` for Focus option?
                     OnEvent::new(EventResult::Captured, true, action)
                 } else {
                     OnEvent::new(EventResult::Ignored, false, None)
@@ -239,19 +252,18 @@ impl Widget for Slider {
             UiEvent::CursorMoved { pos } if self.pressed => {
                 let new_value = self.value_from_x(pos.x, track_x0.inner(), track_w.inner());
                 let changed = (new_value - self.value).abs() > 1e-6;
-                self.value = new_value;
-                self.pending_check |= changed;
+                self.set_value(new_value);
                 let action = if changed {
                     Some(WidgetAction::FloatChanged(new_value))
                 } else {
                     None
                 };
+                //TODO: add `if self.focus_on_click` for Focus option?
                 OnEvent::new(EventResult::Handled, changed, action)
             }
             UiEvent::PointerUp { button: 0, .. } => {
                 let changed = self.pressed;
-                self.pressed = false;
-                self.pending_check |= changed;
+                self.set_pressed(false);
                 OnEvent::new(EventResult::Handled, changed, None)
             }
             _ => OnEvent::new(EventResult::Ignored, false, None),

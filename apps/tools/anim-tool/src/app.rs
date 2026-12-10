@@ -56,7 +56,12 @@ impl App {
             State::Designer(state) => state.update(),
             State::Showcase(state) => state.update(),
             State::Text => {}
-            State::Ui(state) => state.update(),
+            State::Ui(state) => {
+                if let Some(rs) = &mut self.render_state {
+                    rs.atlas_timeline.tick();
+                    state.update(rs.atlas_timeline.time())
+                }
+            }
         }
     }
 }

@@ -213,10 +213,21 @@ impl UiTree {
 
     pub fn set_node_aabb(&mut self, id: NodeId, new_aabb: Aabb2d) -> Result<(), UiError> {
         let node = self.node_mut(id).ok_or(UiError::MissingNode(id))?;
-        if node.aabb != new_aabb {
-            node.aabb = new_aabb;
-            //TODO: should this use `self.mark_paint_dirty(id);` instead to propagate up the tree?
-            node.paint_dirty = true;
+        if node.aabb == new_aabb {
+            return Ok(());
+        }
+        let delta = new_aabb.min - node.aabb.min;
+        node.aabb = new_aabb;
+        node.paint_dirty = true;
+
+        if delta != Vec2::ZERO {
+            for c in node.children.clone() {
+                let child_aabb = self.node(c).ok_or(UiError::MissingNode(c))?.aabb;
+                self.set_node_aabb(
+                    c,
+                    Aabb2d::new(child_aabb.min + delta, child_aabb.max + delta),
+                )?;
+            }
         }
         Ok(())
     }
@@ -420,11 +431,23 @@ impl UiTree {
         let remaining = (inner_main - sum_fixed - gap_total).max(0.);
         let free = if sum_grow > 0. { 0. } else { remaining };
 
-        let start_offset = match params.justify_main() {
-            Justify::Start => 0.,
-            Justify::Center => free * 0.5,
-            Justify::End => free,
-            Justify::SpaceBetween | Justify::SpaceAround | Justify::SpaceEvenly => todo!(),
+        let n = children.len() as f32;
+        let (start_offset, extra_gap) = match params.justify_main() {
+            Justify::Start => (0., 0.),
+            Justify::Center => (free * 0.5, 0.),
+            Justify::End => (free, 0.),
+            Justify::SpaceBetween => (0., if n > 1. { free / (n - 1.) } else { 0. }),
+            Justify::SpaceAround => {
+                if n > 0. {
+                    (free / (n * 2.), free / n)
+                } else {
+                    (0., 0.)
+                }
+            }
+            Justify::SpaceEvenly => {
+                let g = free / (n + 1.);
+                (g, g)
+            }
         };
 
         let mut x = origin.x + pad.w + start_offset + content_offset.x;
@@ -439,19 +462,26 @@ impl UiTree {
             let child_h = child_sizes[i].y;
 
             let cross_offset = match params.align_cross() {
-                Align::Start => 0.0,
+                Align::Start | Align::Stretch => 0.,
                 Align::Center => ((inner_cross - child_h) * 0.5).max(0.),
                 Align::End => (inner_cross - child_h).max(0.),
-                Align::Stretch => todo!(),
             };
 
             if !matches!(c_node.layout_kind, LayoutKind::Absolute) {
+                let final_h = match params.align_cross() {
+                    Align::Stretch => inner_cross,
+                    _ => child_h,
+                };
+
                 let child_aabb = Aabb2d::new(
-                    Vec2::new(x, origin.y + pad.x + cross_offset),
-                    Vec2::new(x + final_w, origin.y + pad.x + cross_offset + child_h),
+                    Vec2::new(x, origin.y + pad.x + cross_offset + content_offset.y),
+                    Vec2::new(
+                        x + final_w,
+                        origin.y + pad.x + cross_offset + content_offset.y + final_h,
+                    ),
                 );
                 self.set_node_aabb(c, child_aabb)?;
-                x += final_w + gap;
+                x += final_w + gap + extra_gap;
             }
         }
 
@@ -515,11 +545,23 @@ impl UiTree {
         let remaining = (inner_main - sum_fixed - gap_total).max(0.);
         let free = if sum_grow > 0. { 0. } else { remaining };
 
-        let start_offset = match params.justify_main() {
-            Justify::Start => 0.,
-            Justify::Center => free * 0.5,
-            Justify::End => free,
-            Justify::SpaceBetween | Justify::SpaceAround | Justify::SpaceEvenly => todo!(),
+        let n = child_sizes.len() as f32;
+        let (start_offset, extra_gap) = match params.justify_main() {
+            Justify::Start => (0., 0.),
+            Justify::Center => (free * 0.5, 0.),
+            Justify::End => (free, 0.),
+            Justify::SpaceBetween => (0., if n > 1. { free / (n - 1.) } else { 0. }),
+            Justify::SpaceAround => {
+                if n > 0. {
+                    (free / (n * 2.), free / n)
+                } else {
+                    (0., 0.)
+                }
+            }
+            Justify::SpaceEvenly => {
+                let g = free / (n + 1.);
+                (g, g)
+            }
         };
 
         let mut y = origin.y + pad.x + start_offset + content_offset.y;
@@ -534,19 +576,26 @@ impl UiTree {
             let child_w = child_sizes[i].x;
 
             let cross_offset = match params.align_cross() {
-                Align::Start => 0.,
+                Align::Start | Align::Stretch => 0.,
                 Align::Center => ((inner_cross - child_w) * 0.5).max(0.),
                 Align::End => (inner_cross - child_w).max(0.),
-                Align::Stretch => todo!(),
             };
 
             if !matches!(c_node.layout_kind, LayoutKind::Absolute) {
+                let final_w = match params.align_cross() {
+                    Align::Stretch => inner_cross,
+                    _ => child_w,
+                };
+
                 let child_aabb = Aabb2d::new(
-                    Vec2::new(origin.x + pad.w + cross_offset, y),
-                    Vec2::new(origin.x + pad.w + cross_offset + child_w, y + final_h),
+                    Vec2::new(origin.x + pad.w + cross_offset + content_offset.x, y),
+                    Vec2::new(
+                        origin.x + pad.w + cross_offset + content_offset.x + final_w,
+                        y + final_h,
+                    ),
                 );
                 self.set_node_aabb(c, child_aabb)?;
-                y += final_h + gap;
+                y += final_h + gap + extra_gap;
             }
         }
 

@@ -163,13 +163,22 @@ impl AtlasState {
 
         let mut quads = Vec::new();
         let mut effects = Vec::new();
+        let mut cursor_stops = Vec::<EqHashf32>::with_capacity(text.chars().count() + 1);
         let mut cursor_x = 0.;
         let mut cursor_y = 0.;
-        let mut max_x = 0.0f32;
+        let mut max_x = 0.;
         let mut line_count = 1;
+        let mut align_dx = 0.0f32;
+
+        match options.align() {
+            Align::Center => align_dx = -max_x * 0.5,
+            Align::End => align_dx = -max_x,
+            Align::Start | Align::Stretch => {}
+        }
 
         for ch in text.chars() {
             if ch == '\n' {
+                cursor_stops.push((cursor_x + align_dx).into());
                 cursor_x = 0.;
                 cursor_y += line_h;
                 line_count += 1;
@@ -177,6 +186,7 @@ impl AtlasState {
             }
 
             let Some(info) = glyphs.get(&ch) else {
+                cursor_stops.push((cursor_x + align_dx).into());
                 continue;
             };
             let advance_ndc = (info.advance / em_size) * scale;
@@ -186,6 +196,7 @@ impl AtlasState {
                 cursor_y += line_h;
                 line_count += 1;
             }
+            cursor_stops.push((cursor_x + align_dx).into());
 
             if info.quad_size[0] > 0. && info.quad_size[1] > 0. {
                 let bx = (info.bearing[0] / em_size) * scale;
@@ -197,8 +208,8 @@ impl AtlasState {
                 let min_y = cursor_y + by + baseline_offset;
 
                 quads.push(TextQuad::new(
-                    [min_x, min_y],
-                    [min_x + qw, min_y + qh],
+                    [min_x + align_dx, min_y],
+                    [min_x + align_dx + qw, min_y + qh],
                     info.uv_min,
                     info.uv_max,
                     [1.; 4],
@@ -213,30 +224,12 @@ impl AtlasState {
             cursor_x += advance_ndc;
             max_x = max_x.max(cursor_x);
         }
-
-        match options.align() {
-            Align::Start => {}
-            Align::Center => {
-                let dx = max_x * 0.5;
-                for q in &mut quads {
-                    q.min_mut(|min| min[0] -= dx);
-                    q.max_mut(|max| max[0] -= dx);
-                }
-            }
-            Align::End => {
-                for q in &mut quads {
-                    q.min_mut(|min| min[0] -= max_x);
-                    q.max_mut(|max| max[0] -= max_x);
-                }
-            }
-            Align::Stretch => {
-                todo!() //TODO: stretch to space
-            }
-        }
+        cursor_stops.push((cursor_x + align_dx).into());
 
         Ok(ShapedText::new(
             quads,
             effects,
+            cursor_stops,
             Aabb2d::new([0., 0.], [max_x, line_count as f32 * line_h.inner()]),
             line_count,
             font.atlas(),
@@ -269,6 +262,7 @@ impl AtlasState {
 
         let mut quads = Vec::new();
         let mut effects = Vec::new();
+        let mut cursor_stops = Vec::<EqHashf32>::with_capacity(text.chars().count() + 1);
         let mut cursor_x = 0.;
         let mut cursor_y = 0.;
         let mut max_x = 0.0f32;
@@ -285,6 +279,13 @@ impl AtlasState {
         }
         if start < text.len() {
             words.push(&text[start..]);
+        }
+
+        let mut align_dx = 0.;
+        match options.align() {
+            Align::Center => align_dx = -max_x * 0.5,
+            Align::End => align_dx = -max_x,
+            Align::Start | Align::Stretch => {}
         }
 
         for word in words {
@@ -306,6 +307,7 @@ impl AtlasState {
             }
 
             for ch in word.chars() {
+                cursor_stops.push((cursor_x + align_dx).into());
                 if ch == '\n' {
                     continue;
                 }
@@ -324,8 +326,8 @@ impl AtlasState {
                     let min_y = cursor_y + by + baseline_offset;
 
                     let q = TextQuad::new(
-                        [min_x, min_y],
-                        [min_x + qw, min_y + qh],
+                        [min_x + align_dx, min_y],
+                        [min_x + align_dx + qw, min_y + qh],
                         info.uv_min,
                         info.uv_max,
                         [1.; 4],
@@ -347,30 +349,12 @@ impl AtlasState {
                 line_count += 1;
             }
         }
-
-        match options.align() {
-            Align::Start => {}
-            Align::Center => {
-                let dx = max_x * 0.5;
-                for q in &mut quads {
-                    q.min_mut(|min| min[0] -= dx);
-                    q.max_mut(|max| max[0] -= dx);
-                }
-            }
-            Align::End => {
-                for q in &mut quads {
-                    q.min_mut(|min| min[0] -= max_x);
-                    q.max_mut(|max| max[0] -= max_x);
-                }
-            }
-            Align::Stretch => {
-                todo!() //TODO: stretch to space
-            }
-        }
+        cursor_stops.push((cursor_x + align_dx).into());
 
         Ok(ShapedText::new(
             quads,
             effects,
+            cursor_stops,
             Aabb2d::new([0., 0.], [max_x, line_count as f32 * line_h.inner()]),
             line_count,
             font.atlas(),

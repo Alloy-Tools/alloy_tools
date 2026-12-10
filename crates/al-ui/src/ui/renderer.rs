@@ -1,9 +1,16 @@
 use crate::{
-    common::{Globals, UiError}, quad::QuadRenderer, sdf::SdfRenderer, text::{
-        TextRenderer, atlas_generator::AtlasGenConfig, atlas_state::AtlasState, common::{
+    common::{Globals, UiError},
+    quad::QuadRenderer,
+    sdf::SdfRenderer,
+    text::{
+        atlas_generator::AtlasGenConfig,
+        atlas_state::AtlasState,
+        common::{
             AtlasHandle, FontError, FontHandle, FontSpec, ShapeOptions, ShapedText, TextStyle,
         },
-    }, ui::{
+        TextRenderer,
+    },
+    ui::{
         event::UiEvent,
         tree::{NodeId, UiTree},
         widget::WidgetAction,
@@ -23,6 +30,13 @@ pub struct DirtyCheck {
 }
 
 impl DirtyCheck {
+    pub fn new() -> Self {
+        Self {
+            layout_dirty: false,
+            paint_dirty: false,
+        }
+    }
+
     pub fn mark_layout_dirty(&mut self) {
         self.layout_dirty = true;
         self.paint_dirty = true;
@@ -328,7 +342,11 @@ impl UiRenderer {
             .write_buffer(&self.batcher.globals, 0, bytemuck::bytes_of(globals));
     }
 
-    pub fn render(&mut self, view: &wgpu::TextureView, encoder: &mut wgpu::CommandEncoder) -> Result<(), UiError> {
+    pub fn render(
+        &mut self,
+        view: &wgpu::TextureView,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> Result<(), UiError> {
         for ev in self.pending_events.drain(..) {
             self.tree.route_event(ev)?;
         }

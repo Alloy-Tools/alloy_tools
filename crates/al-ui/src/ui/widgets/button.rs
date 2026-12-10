@@ -84,7 +84,7 @@ impl Button {
 
 impl Widget for Button {
     fn dirty_check(&mut self) -> DirtyCheck {
-        let mut check = DirtyCheck::default();
+        let mut check = DirtyCheck::new();
         if !self.pending_check {
             return check;
         }
@@ -119,18 +119,18 @@ impl Widget for Button {
     fn on_event(&mut self, ev: &UiEvent, view: NodeView) -> OnEvent {
         match ev {
             UiEvent::CursorEntered => {
-                //TODO: Copy slider style for more efficient notify
                 let changed = !self.hovered;
                 self.set_hovered(true);
                 OnEvent::new(EventResult::Ignored, changed, None)
             }
             UiEvent::CursorLeft => {
+                let changed = self.hovered || self.pressed;
                 self.set_hovered(false);
                 self.set_pressed(false);
-                OnEvent::new(EventResult::Ignored, true, None)
+                OnEvent::new(EventResult::Ignored, changed, None)
             }
             UiEvent::PointerDown { button: 0, pos } => {
-                if view.aabb.contains(Vec2::from(*pos)) {
+                if view.aabb.contains(*pos) {
                     self.set_pressed(true);
                     if self.focus_on_click {
                         OnEvent::new(EventResult::Focus, true, None)
@@ -144,20 +144,16 @@ impl Widget for Button {
             UiEvent::PointerUp { button: 0, pos } => {
                 let was_pressed = self.pressed;
                 self.set_pressed(false);
-                if was_pressed {
-                    if view.aabb.contains(Vec2::from(*pos)) {
-                        OnEvent::new(
-                            EventResult::Handled,
-                            true,
-                            Some(crate::ui::widget::WidgetAction::Clicked),
-                        )
-                    } else {
-                        //REVIEW: Should this be `Ignored` instead since nothing used it?
-                        OnEvent::new(EventResult::Handled, true, None)
-                    }
+                if was_pressed && view.aabb.contains(*pos) {
+                    OnEvent::new(
+                        EventResult::Handled,
+                        true,
+                        Some(crate::ui::widget::WidgetAction::Clicked),
+                    )
+                } else if was_pressed {
+                    OnEvent::new(EventResult::Handled, true, None)
                 } else {
-                    //REVIEW: Should this be `Ignored` instead since nothing used it?
-                    OnEvent::new(EventResult::Handled, false, None)
+                    OnEvent::new(EventResult::Ignored, false, None)
                 }
             }
             _ => OnEvent::new(EventResult::Ignored, false, None),

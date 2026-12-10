@@ -13,8 +13,6 @@ use al_math::{
 use std::sync::Arc;
 use winit::keyboard::KeyCode;
 
-//TODO: Spaces break the cursor
-//TODO: Use a horizontal scroll when the text is too long for the text input
 #[derive(Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TextInput {
     text: String,
@@ -24,7 +22,6 @@ pub struct TextInput {
     shape_ops: ShapeOptions,
     shaped: Option<Arc<ShapedText>>,
     cursor_byte: usize,
-    char_px_starts: Vec<EqHashf32>,
     hovered: bool,
     hovered_cache: bool,
     focused: bool,
@@ -32,7 +29,8 @@ pub struct TextInput {
     pending_check: bool,
     // style
     padding: Vec2,
-    min_width: EqHashf32,
+    width: EqHashf32,
+    scroll_x: EqHashf32,
     bg_color: Vec4,
     focus_color: Vec4,
     text_color: Vec4,
@@ -44,6 +42,7 @@ impl TextInput {
         placeholder: impl Into<Arc<ShapedText>>,
         font: FontHandle,
         shape_ops: ShapeOptions,
+        width: impl Into<EqHashf32>,
     ) -> Self {
         Self {
             text: String::new(),
@@ -53,14 +52,14 @@ impl TextInput {
             shape_ops,
             shaped: None,
             cursor_byte: 0,
-            char_px_starts: Vec::new(),
             hovered: false,
             hovered_cache: false,
             focused: false,
             focused_cache: false,
             pending_check: true,
             padding: Vec2::new(8., 6.),
-            min_width: EqHashf32::new(120.),
+            width: width.into(),
+            scroll_x: EqHashf32::ZERO,
             bg_color: Vec4::new(0.12, 0.12, 0.15, 1.),
             focus_color: Vec4::new(0.2, 0.15, 0.35, 1.),
             text_color: Vec4::ONE,
@@ -81,48 +80,18 @@ impl TextInput {
         }
     }
 
-    fn byte_starts(&self) -> Vec<usize> {
-        let mut v = self.text.char_indices().map(|(i, _)| i).collect::<Vec<_>>();
-        v.push(self.text.len());
-        v
+    fn current_stops(&self) -> Option<&[EqHashf32]> {
+        self.shaped.as_ref().map(|s| s.cursor_stops())
     }
 
-    fn cursor_byte_from_x(&self, x: f32) -> usize {
-        if self.char_px_starts.is_empty() {
-            return 0;
-        }
-        let x = x.max(0.0);
-        let mut best = 0;
-        let mut best_d = f32::MAX;
-        for (i, &px) in self.char_px_starts.iter().enumerate() {
-            let d = (px - x).abs();
-            if d < best_d {
-                best_d = d;
-                best = i;
-            }
-        }
-        self.byte_starts()
-            .get(best)
-            .copied()
-            .unwrap_or(self.text.len())
-    }
-
-    //TODO: Make multi-line rather than single line?
-    fn recompute_char_starts(&mut self, shaped: &ShapedText) {
-        // Derive char x-starts from the shaped quads.
-        self.char_px_starts.clear();
-        self.char_px_starts.push(EqHashf32::ZERO);
-        let mut x = 0.0f32;
-        for q in shaped.quads() {
-            x = x.max(q.max().x);
-            self.char_px_starts.push(x.into());
-        }
+    fn char_index_of_byte(&self, byte: usize) -> usize {
+        self.text[..byte].chars().count()
     }
 }
 
 impl Widget for TextInput {
     fn dirty_check(&mut self) -> DirtyCheck {
-        let mut check = DirtyCheck::default();
+        let mut check = DirtyCheck::new();
         if !self.pending_check {
             return check;
         }
@@ -152,7 +121,7 @@ impl Widget for TextInput {
             .map(|s| s.bounds().size().y)
             .unwrap_or_else(|| self.placeholder.bounds().size().y);
         Vec2::new(
-            self.min_width.inner() + self.padding.x * 2.0,
+            self.width.inner() + self.padding.x * 2.0,
             text_h + self.padding.y * 2.0,
         )
     }
@@ -173,8 +142,28 @@ impl Widget for TextInput {
             }
             UiEvent::PointerDown { button: 0, pos } => {
                 if view.aabb.contains(*pos) {
-                    self.cursor_byte =
-                        self.cursor_byte_from_x(pos.x - view.aabb.min.x - self.padding.x);
+                    let click_x = pos.x - view.aabb.min.x - self.padding.x + self.scroll_x.inner();
+                    let mut best = 0;
+                    let mut best_d = f32::MAX;
+                    for (i, &s) in self
+                        .current_stops()
+                        .unwrap_or(&vec![EqHashf32::ZERO])
+                        .iter()
+                        .enumerate()
+                    {
+                        let d = (s - click_x).abs();
+                        if d < best_d {
+                            best_d = d;
+                            best = i;
+                        }
+                    }
+
+                    self.cursor_byte = self
+                        .text
+                        .char_indices()
+                        .nth(best)
+                        .map(|(b, _)| b)
+                        .unwrap_or(self.text.len());
                     self.focused = true;
                     self.pending_check = true;
                     OnEvent::new(EventResult::Focus, true, None)
@@ -280,7 +269,6 @@ impl Widget for TextInput {
         // Reshape if text changed since last frame
         if self.text != self.cached_text || self.shaped.is_none() {
             if let Ok(s) = atlases.shape(&self.text, self.font, self.shape_ops) {
-                self.recompute_char_starts(&s);
                 self.shaped = Some(Arc::new(s));
             }
         }
@@ -299,8 +287,30 @@ impl Widget for TextInput {
             clip: view.clip,
         });
 
+        let text_w = self
+            .shaped
+            .as_ref()
+            .map(|s| s.bounds().size().x)
+            .unwrap_or(0.);
+        let visible_w = view.aabb.size().x - self.padding.x * 2.0;
+        let cursor_x = self
+            .current_stops()
+            .map(|s| s[self.char_index_of_byte(self.cursor_byte).min(s.len() - 1)])
+            .unwrap_or(EqHashf32::ZERO)
+            .inner();
+
+        if cursor_x - self.scroll_x < 2. {
+            self.scroll_x = (cursor_x - 2.).max(0.).into();
+        } else if cursor_x - self.scroll_x > visible_w - 4. {
+            self.scroll_x = (cursor_x - visible_w + 4.).into();
+        }
+        self.scroll_x = self
+            .scroll_x
+            .min((text_w - visible_w).into())
+            .max(EqHashf32::ZERO);
+
         let text_origin = Vec2::new(
-            view.aabb.min.x + self.padding.x,
+            view.aabb.min.x + self.padding.x - self.scroll_x.inner(),
             view.aabb.min.y + self.padding.y,
         );
 
@@ -317,25 +327,19 @@ impl Widget for TextInput {
         };
         commands.push(UiCommand::Text {
             shaped: Arc::clone(to_draw),
-            position: text_origin - to_draw.bounds().min,
-            //TODO: add outline via auto contrasting color?
+            position: text_origin,
             style: TextStyle::new().with_fill(Some(color)),
             clip: view.clip,
         });
 
         // Cursor bar
         if self.focused {
-            let cx = text_origin.x
-                + self
-                    .char_px_starts
-                    .get(
-                        self.byte_starts()
-                            .iter()
-                            .position(|&b| b == self.cursor_byte)
-                            .unwrap_or(0),
-                    )
-                    .copied()
-                    .unwrap_or(EqHashf32::ZERO);
+            let empty = [EqHashf32::ZERO];
+            let stops = self.current_stops().unwrap_or(&empty);
+            let idx = self
+                .char_index_of_byte(self.cursor_byte)
+                .min(stops.len() - 1);
+            let cx = text_origin.x + stops[idx];
             let cursor_h = to_draw.bounds().size().y;
             let cursor_w = 2.;
             commands.push(UiCommand::Quad {

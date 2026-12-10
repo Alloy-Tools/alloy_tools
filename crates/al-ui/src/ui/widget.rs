@@ -68,7 +68,9 @@ pub trait Widget: std::fmt::Debug {
     fn hit_test(&self, node: &UiNode, pos: Vec2) -> bool {
         node.aabb().contains(pos)
     }
-    fn on_event(&mut self, ev: &UiEvent, view: NodeView) -> OnEvent;
+    fn on_event(&mut self, _ev: &UiEvent, _view: NodeView) -> OnEvent {
+        OnEvent::new(EventResult::Ignored, false, None)
+    }
     fn update(&mut self, view: NodeView, commands: &mut Vec<UiCommand>, atlases: &AtlasState);
 }
 
