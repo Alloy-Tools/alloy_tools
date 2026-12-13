@@ -21,7 +21,7 @@ use al_math::{
     sdf::Sdf2dPrim,
     vec::{Vec2, Vec4},
 };
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 #[derive(Debug, Default, Clone, Copy, Hash, PartialEq, Eq)]
 pub struct DirtyCheck {
@@ -102,12 +102,18 @@ impl QuadInstance {
 
 pub struct UiBatcher {
     quads: Vec<QuadInstance>,
-    quad_renderer: QuadRenderer,
+    quad_runs: Vec<Range<u32>>,
     sdfs: Vec<Sdf2dPrim>,
+    sdf_runs: Vec<Range<u32>>,
+    text: Vec<(Arc<ShapedText>, Vec2, TextStyle)>,
+    text_runs: Vec<Range<u32>>,
+    quad_renderer: QuadRenderer,
     sdf_renderer: SdfRenderer,
-    text: TextRenderer,
+    text_renderer: TextRenderer,
     atlases: AtlasState,
     globals: wgpu::Buffer,
+    view_size: Vec2,
+    runs: Vec<(Option<Aabb2d>, Range<usize>)>,
 }
 
 impl UiBatcher {
@@ -115,6 +121,7 @@ impl UiBatcher {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         format: wgpu::TextureFormat,
+        view_size: Vec2,
         quad_buffer_capacity: usize,
         sdf_buffer_capacity: usize,
         text_buffer_capacity: usize,
@@ -127,19 +134,34 @@ impl UiBatcher {
         });
         Self {
             quads: Vec::new(),
-            quad_renderer: QuadRenderer::new(device, format, quad_buffer_capacity, &globals),
+            quad_runs: Vec::new(),
             sdfs: Vec::new(),
+            sdf_runs: Vec::new(),
+            text: Vec::new(),
+            text_runs: Vec::new(),
+            quad_renderer: QuadRenderer::new(device, format, quad_buffer_capacity, &globals),
             sdf_renderer: SdfRenderer::new(device, format, sdf_buffer_capacity, &globals),
-            text: TextRenderer::new(device, format, text_buffer_capacity, globals.clone()),
+            text_renderer: TextRenderer::new(device, format, text_buffer_capacity, globals.clone()),
             atlases: AtlasState::new(device.clone(), queue.clone()),
             globals,
+            view_size,
+            runs: Vec::new(),
         }
     }
 
     fn clear(&mut self) {
         self.quads.clear();
+        self.quad_runs.clear();
         self.sdfs.clear();
-        self.text.batcher_mut().clear();
+        self.sdf_runs.clear();
+        self.text.clear();
+        self.text_runs.clear();
+        self.runs.clear();
+        self.text_renderer.batcher_mut().clear();
+    }
+
+    pub fn set_view_size(&mut self, view_size: impl Into<Vec2>) {
+        self.view_size = view_size.into();
     }
 
     pub fn atlases(&self) -> &AtlasState {
@@ -158,19 +180,19 @@ impl UiBatcher {
         self.atlases.build_atlas(
             config,
             specs,
-            self.text.quads_buffer(),
-            self.text.effects_buffer(),
+            self.text_renderer.quads_buffer(),
+            self.text_renderer.effects_buffer(),
             &self.globals,
-            self.text.bind_group_layout(),
+            self.text_renderer.bind_group_layout(),
         )
     }
 
     pub fn text_renderer(&self) -> &TextRenderer {
-        &self.text
+        &self.text_renderer
     }
 
     pub fn text_renderer_mut(&mut self) -> &mut TextRenderer {
-        &mut self.text
+        &mut self.text_renderer
     }
 
     pub fn render(
@@ -185,26 +207,46 @@ impl UiBatcher {
         }
         self.clear();
 
-        let mut run_start = 0;
+        let mut start = 0;
         for i in 1..=commands.len() {
-            let boundary =
-                i == commands.len() || clip_of(&commands[i]) != clip_of(&commands[run_start]);
-            if !boundary {
-                continue;
+            let a = commands.get(i).map(clip_of);
+            let b = commands.get(start).map(clip_of);
+            if i == commands.len() || a != b {
+                self.runs.push((clip_of(&commands[start]), start..i));
+                start = i;
             }
-            self.draw_run(&commands[run_start..i], queue, view, encoder);
-            run_start = i;
         }
-    }
 
-    fn draw_run(
-        &mut self,
-        run: &[UiCommand],
-        queue: &wgpu::Queue,
-        view: &wgpu::TextureView,
-        encoder: &mut wgpu::CommandEncoder,
-    ) {
-        let clip = clip_of(&run[0]);
+        let mut text_quad_count = 0;
+        for (_, range) in &self.runs {
+            let q0 = self.quads.len() as u32;
+            let s0 = self.sdfs.len() as u32;
+            let t0 = text_quad_count;
+            for cmd in &commands[range.clone()] {
+                match cmd {
+                    UiCommand::Quad { aabb, color, .. } => {
+                        self.quads.push(QuadInstance::from_rect(*aabb, *color))
+                    }
+                    UiCommand::Sdf { prim, .. } => self.sdfs.push(*prim),
+                    UiCommand::Text {
+                        shaped,
+                        position,
+                        style,
+                        ..
+                    } => {
+                        self.text.push((Arc::clone(shaped), *position, *style));
+                        text_quad_count += shaped.quads().len() as u32;
+                    }
+                }
+            }
+            self.quad_runs.push(q0..self.quads.len() as u32);
+            self.sdf_runs.push(s0..self.sdfs.len() as u32);
+            self.text_runs.push(t0..text_quad_count);
+        }
+
+        self.quad_renderer.prepare(queue, &self.quads);
+        self.sdf_renderer.prepare(queue, &self.sdfs);
+        self.text_renderer.prepare(queue, &self.text).ok();
 
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("UI Pass"),
@@ -223,44 +265,28 @@ impl UiBatcher {
             multiview_mask: None,
         });
 
-        if let Some(c) = clip {
-            let size = c.size();
-            pass.set_scissor_rect(
-                c.min.x.max(0.0) as u32,
-                c.min.y.max(0.0) as u32,
-                size.x.max(0.0) as u32,
-                size.y.max(0.0) as u32,
-            );
-        }
-
-        // Bucket into three sub-batches. NOTE: within a clip run, all quads
-        // draw first, then all sdfs, then all text.
-        let batcher = self.text.batcher_mut();
-        self.quads.clear();
-        self.sdfs.clear();
-        batcher.clear();
-        for cmd in run {
-            match cmd {
-                UiCommand::Quad { aabb, color, .. } => {
-                    self.quads.push(QuadInstance::from_rect(*aabb, *color));
-                }
-                UiCommand::Sdf { prim, .. } => {
-                    self.sdfs.push(*prim);
-                }
-                UiCommand::Text {
-                    shaped,
-                    position,
-                    style,
-                    ..
-                } => {
-                    batcher.queue(shaped, [position.x, position.y], style);
-                }
+        let w = self.view_size.x.max(1.) as u32;
+        let h = self.view_size.y.max(1.) as u32;
+        for (i, (clip, _)) in self.runs.iter().enumerate() {
+            if let Some(c) = clip {
+                let size = c.size();
+                pass.set_scissor_rect(
+                    c.min.x.max(0.) as u32,
+                    c.min.y.max(0.) as u32,
+                    size.x.max(0.) as u32,
+                    size.y.max(0.) as u32,
+                );
+            } else {
+                pass.set_scissor_rect(0, 0, w, h);
             }
+            self.quad_renderer
+                .draw_range(&mut pass, self.quad_runs[i].clone());
+            self.sdf_renderer
+                .draw_range(&mut pass, self.sdf_runs[i].clone());
+            self.text_renderer
+                .draw_range(&mut pass, &self.atlases, self.text_runs[i].clone())
+                .ok();
         }
-
-        self.quad_renderer.render(&mut pass, queue, &self.quads);
-        self.sdf_renderer.render(&mut pass, queue, &self.sdfs);
-        self.text.render(queue, &self.atlases, &mut pass);
     }
 }
 
@@ -293,6 +319,7 @@ impl UiRenderer {
                 device,
                 queue,
                 format,
+                viewport.size(),
                 quad_buffer_capacity,
                 sdf_buffer_capacity,
                 text_buffer_capacity,
@@ -367,6 +394,7 @@ impl UiRenderer {
 
     pub fn set_viewport(&mut self, viewport: Aabb2d) -> Result<(), UiError> {
         self.viewport = viewport;
+        self.batcher.set_view_size(viewport.size());
         self.tree.mark_layout_dirty(self.tree.root_id())
     }
 

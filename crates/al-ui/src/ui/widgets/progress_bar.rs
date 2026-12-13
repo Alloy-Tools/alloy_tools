@@ -46,7 +46,7 @@ impl ProgressBar {
 
     pub fn set_width(&mut self, width: impl Into<EqHashf32>) {
         let w = width.into().max(EqHashf32::ZERO);
-        if w != self.value {
+        if w != self.width {
             self.width = w;
             self.pending_check = true;
         }
@@ -68,6 +68,10 @@ impl Widget for ProgressBar {
             return check;
         }
         self.pending_check = false;
+        if self.width_cache != self.width {
+            self.width_cache = self.width;
+            check.mark_layout_dirty();
+        }
         if self.value_cache != self.value {
             self.value_cache = self.value;
             check.mark_paint_dirty();

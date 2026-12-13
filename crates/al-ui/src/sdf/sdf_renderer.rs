@@ -1,3 +1,4 @@
+use std::ops::Range;
 use al_math::sdf::Sdf2dPrim;
 
 pub const SDF_HEADER_SIZE: u64 = 16;
@@ -110,24 +111,34 @@ impl SdfRenderer {
         }
     }
 
-    pub fn render(
-        &self,
-        pass: &mut wgpu::RenderPass<'_>,
-        queue: &wgpu::Queue,
-        instances: &[Sdf2dPrim],
-    ) {
-        if instances.is_empty() {
+    pub fn prepare(&self, queue: &wgpu::Queue, instances: &[Sdf2dPrim]) -> Range<u32> {
+        let n = instances.len().min(self.capacity);
+        if n > 0 {
+            queue.write_buffer(&self.buffer, 0, bytemuck::bytes_of(&(n as u32)));
+            queue.write_buffer(
+                &self.buffer,
+                SDF_HEADER_SIZE,
+                bytemuck::cast_slice(&instances[..n]),
+            );
+        }
+        0..n as u32
+    }
+
+    pub fn draw_range(&self, pass: &mut wgpu::RenderPass<'_>, range: Range<u32>) {
+        if range.is_empty() {
             return;
         }
-        let n = instances.len().min(self.capacity);
-        queue.write_buffer(&self.buffer, 0, bytemuck::bytes_of(&(n as u32)));
-        queue.write_buffer(
-            &self.buffer,
-            SDF_HEADER_SIZE,
-            bytemuck::cast_slice(&instances[..n]),
-        );
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.bind_group, &[]);
-        pass.draw(0..6, 0..n as u32);
+        pass.draw(0..6, range);
+    }
+
+    pub fn render(
+        &self,
+        queue: &wgpu::Queue,
+        pass: &mut wgpu::RenderPass<'_>,
+        instances: &[Sdf2dPrim],
+    ) {
+        self.draw_range(pass, self.prepare(queue, instances));
     }
 }

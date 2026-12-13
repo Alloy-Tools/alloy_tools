@@ -2,6 +2,7 @@ use super::{
     atlas_state::AtlasState,
     common::{AtlasHandle, ShapedText, TextEffect, TextQuad, TextStyle},
 };
+use crate::common::UiError;
 
 #[derive(Debug, Default, Clone)]
 pub struct TextBatcher {
@@ -69,6 +70,7 @@ pub struct TextRenderer {
     globals_buffer: wgpu::Buffer,
     quads_capacity: usize,
     batcher: TextBatcher,
+    prepared_atlas_ranges: Vec<(AtlasHandle, std::ops::Range<usize>)>,
 }
 
 impl TextRenderer {
@@ -214,6 +216,7 @@ impl TextRenderer {
             globals_buffer,
             quads_capacity: quad_buffer_capacity,
             batcher: TextBatcher::new(),
+            prepared_atlas_ranges: Vec::new(),
         }
     }
 
@@ -276,7 +279,100 @@ impl TextRenderer {
         })
     }
 
+    //TODO: return range to use in `draw_range` like other renderers?
+    pub fn prepare(
+        &mut self,
+        queue: &wgpu::Queue,
+        texts: &[(std::sync::Arc<ShapedText>, al_math::vec::Vec2, TextStyle)],
+    ) -> Result<(), UiError> {
+        let mut flat_quads = Vec::with_capacity(self.quads_capacity);
+        let mut flat_effects = Vec::with_capacity(self.quads_capacity);
+        self.prepared_atlas_ranges.clear();
+
+        let mut current_atlas = None;
+        let mut run_start = 0;
+
+        for (shaped, pos, style) in texts {
+            let atlas = shaped.atlas();
+            if Some(atlas) != current_atlas {
+                let len = flat_quads.len();
+                if let Some(a) = current_atlas {
+                    self.prepared_atlas_ranges.push((a, run_start..len));
+                }
+                current_atlas = Some(atlas);
+                run_start = len;
+            }
+
+            for (q, e) in shaped.quads().iter().zip(shaped.effects().iter()) {
+                if flat_quads.len() >= self.quads_capacity { break; }
+                let mut nq = *q;
+                nq.min_mut(|min| {
+                    min[0] += pos.x;
+                    min[1] += pos.y;
+                });
+                nq.max_mut(|max| {
+                    max[0] += pos.x;
+                    max[1] += pos.y;
+                });
+                nq.baseline_y_mut(|by| by + pos.y);
+                nq.midline_y_mut(|my| my + pos.y);
+                nq.color_mut(|col| *col = style.color().unwrap_or_default());
+                nq.effects_mut(|_| style.effects());
+                flat_quads.push(nq);
+                flat_effects.push(e.from_style(*style));
+            }
+        }
+
+        if let Some(a) = current_atlas {
+            self.prepared_atlas_ranges
+                .push((a, run_start..flat_quads.len()));
+        }
+
+        if !flat_quads.is_empty() {
+            queue.write_buffer(&self.quads_buffer, 0, bytemuck::cast_slice(&flat_quads));
+            queue.write_buffer(&self.effects_buffer, 0, bytemuck::cast_slice(&flat_effects));
+        }
+
+        Ok(())
+    }
+
+    pub fn draw_range(
+        &mut self,
+        pass: &mut wgpu::RenderPass<'_>,
+        atlases: &AtlasState,
+        range: std::ops::Range<u32>,
+    ) -> Result<(), UiError> {
+        if range.is_empty() {
+            return Ok(());
+        }
+        pass.set_pipeline(&self.pipeline);
+        for (atlas_handle, atlas_range) in &self.prepared_atlas_ranges {
+            let sub_start = (atlas_range.start as u32).max(range.start);
+            let sub_end = (atlas_range.end as u32).min(range.end);
+            if sub_start >= sub_end {
+                continue;
+            }
+            let Some(atlas) = atlases.get(*atlas_handle) else {
+                continue;
+            };
+            pass.set_bind_group(0, atlas.bind_group(), &[]);
+            pass.draw(0..6, sub_start..sub_end);
+        }
+        Ok(())
+    }
+
+    /*TODO: make `prepare` return the range to use in `draw_range`
     pub fn render(
+        &mut self,
+        queue: &wgpu::Queue,
+        pass: &mut wgpu::RenderPass<'_>,
+        atlases: &AtlasState,
+        texts: &[(std::sync::Arc<ShapedText>, al_math::vec::Vec2, TextStyle)],
+    ) -> Result<(), UiError> {
+        self.draw_range(pass, atlases, self.prepare(queue, texts)?)
+    }*/
+
+    pub fn render_batch(
         &mut self,
         queue: &wgpu::Queue,
         atlases: &AtlasState,

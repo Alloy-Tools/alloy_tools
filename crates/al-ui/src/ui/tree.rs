@@ -169,18 +169,43 @@ impl UiTree {
         self.mark_layout_dirty(id)
     }
 
+    pub fn as_widget<W: WidgetBox, R>(
+        &self,
+        id: NodeId,
+        f: impl FnOnce(&W) -> R,
+    ) -> Result<R, UiError> {
+        Ok(f(self
+            .node(id)
+            .ok_or(UiError::MissingNode(id))?
+            .widget
+            .as_ref()
+            .ok_or(UiError::NoWidget(id))?
+            .as_any()
+            .downcast_ref::<W>()
+            .ok_or(UiError::WrongWidgetType(id))?))
+    }
+
     pub fn with_widget<W: WidgetBox, R>(
         &mut self,
         id: NodeId,
         f: impl FnOnce(&mut W) -> R,
     ) -> Result<R, UiError> {
-        let node = self.node_mut(id).ok_or(UiError::MissingNode(id))?;
-        let widget = node.widget.as_mut().ok_or(UiError::NoWidget(id))?;
+        let widget = self
+            .node_mut(id)
+            .ok_or(UiError::MissingNode(id))?
+            .widget
+            .as_mut()
+            .ok_or(UiError::NoWidget(id))?;
         let result = f(widget
             .as_any_mut()
             .downcast_mut::<W>()
             .ok_or(UiError::WrongWidgetType(id))?);
-        self.notify(id)?;
+        let check = widget.dirty_check();
+        if check.layout_dirty() {
+            self.mark_layout_dirty(id)?;
+        } else if check.paint_dirty() {
+            self.mark_paint_dirty(id)?;
+        }
         Ok(result)
     }
 
@@ -217,8 +242,18 @@ impl UiTree {
             return Ok(());
         }
         let delta = new_aabb.min - node.aabb.min;
+        let size_changed = node.aabb.size() != new_aabb.size();
         node.aabb = new_aabb;
         node.paint_dirty = true;
+        if size_changed {
+            node.layout_dirty = true;
+        }
+        if matches!(node.layout_kind, LayoutKind::Absolute) {
+            if node.preferred_size != new_aabb.size() {
+                node.preferred_size = new_aabb.size();
+                node.layout_dirty = true;
+            }
+        }
 
         if delta != Vec2::ZERO {
             for c in node.children.clone() {
@@ -275,13 +310,46 @@ impl UiTree {
     }
 
     pub fn run_layout(&mut self, viewport: Aabb2d) -> Result<(), UiError> {
-        let id = self.root;
-        let root = self.node_mut(id).ok_or(UiError::MissingNode(id))?;
-        if !root.layout_dirty && !root.check_pending {
+        let root_id = self.root;
+
+        if self
+            .node(root_id)
+            .ok_or(UiError::MissingNode(root_id))?
+            .check_pending
+        {
+            self.propagate_dirty_checks(root_id)?;
+        }
+
+        let root = self
+            .node_mut(root_id)
+            .ok_or(UiError::MissingNode(root_id))?;
+        if !root.layout_dirty {
             return Ok(());
         }
         root.aabb = viewport;
-        let _ = self.layout_node(id, Constraint::Tight(viewport.size()));
+        let _ = self.layout_node(root_id, Constraint::Tight(viewport.size()));
+        Ok(())
+    }
+
+    fn propagate_dirty_checks(&mut self, id: NodeId) -> Result<(), UiError> {
+        let idx = id.id();
+        if !self.node(id).ok_or(UiError::MissingNode(id))?.check_pending {
+            return Ok(());
+        }
+        self.nodes[idx].check_pending = false;
+
+        let check = self.nodes[idx].widget.as_mut().map(|w| w.dirty_check());
+        if let Some(c) = check {
+            if c.layout_dirty() {
+                self.mark_layout_dirty(id)?;
+            } else if c.paint_dirty() {
+                self.mark_paint_dirty(id)?;
+            }
+        }
+
+        for c in self.nodes[idx].children.clone() {
+            self.propagate_dirty_checks(c)?;
+        }
         Ok(())
     }
 
@@ -298,29 +366,9 @@ impl UiTree {
             Err(UiError::MissingNode(id))?
         }
         let key = id.id();
-        if self.nodes[key].check_pending {
-            self.nodes[key].check_pending = false;
-            if let Some(widget) = self.nodes[key].widget.as_mut() {
-                let check = widget.dirty_check();
-                if check.layout_dirty() {
-                    self.mark_layout_dirty(id)?;
-                }
-                if check.paint_dirty() {
-                    self.mark_paint_dirty(id)?;
-                }
-            }
-        }
 
-        let cached_size = self.nodes[key].aabb.size();
-        if !self.nodes[key].layout_dirty {
-            let children = self.nodes[key].children.clone();
-            // Descend only into children with check_pending (paint-only subtrees)
-            for c in children {
-                if self.node(c).ok_or(UiError::MissingNode(c))?.check_pending {
-                    let _ = self.layout_node(c, Constraint::Loose);
-                }
-            }
-            return Ok(cached_size);
+        if !self.nodes[key].layout_dirty && matches!(constraint, Constraint::Loose) {
+            return Ok(self.nodes[key].preferred_size);
         }
 
         let size = if self.nodes[key].children.is_empty() {
@@ -341,9 +389,14 @@ impl UiTree {
                 LayoutKind::Row => self.layout_row(id, constraint)?,
                 LayoutKind::Column => self.layout_column(id, constraint)?,
                 LayoutKind::Manual(fixed_size) => fixed_size,
-                LayoutKind::Absolute => cached_size,
+                LayoutKind::Absolute => self.nodes[key].aabb.size(),
             }
         };
+
+        if matches!(constraint, Constraint::Loose) {
+            self.nodes[key].preferred_size = size;
+        }
+
         self.nodes[key].aabb.set_size(size);
         self.nodes[key].layout_dirty = false;
         Ok(size)
@@ -406,29 +459,26 @@ impl UiTree {
             0.
         };
 
-        let mut sum_fixed = 0.;
-        let mut sum_grow = 0.;
-        for (i, &c) in children.iter().enumerate() {
-            let c_node = self.node(c).ok_or(UiError::MissingNode(c))?;
-            let g = c_node.layout_params.grow().inner();
-            if g > 0. {
-                sum_grow += g;
-            } else {
-                sum_fixed += child_sizes[i].x;
-            }
-        }
+        let sum_grow = children
+            .iter()
+            .map(|&c| {
+                self.node(c)
+                    .map(|n| n.layout_params.grow().inner())
+                    .unwrap_or(0.)
+            })
+            .sum::<f32>();
+        let sum_preferred = child_sizes.iter().map(|s| s.x).sum::<f32>() + gap_total;
 
         let own_size = match constraint {
             Constraint::Tight(s) => s,
             Constraint::Loose => {
-                let content_w = sum_fixed + gap_total;
                 let content_h = child_sizes.iter().map(|s| s.y).fold(0., f32::max);
-                Vec2::new(content_w + pad.y + pad.w, content_h + pad.x + pad.z)
+                Vec2::new(sum_preferred + pad.y + pad.w, content_h + pad.x + pad.z)
             }
         };
         let inner_main = (own_size.x - pad.y - pad.w).max(0.);
         let inner_cross = (own_size.y - pad.x - pad.z).max(0.);
-        let remaining = (inner_main - sum_fixed - gap_total).max(0.);
+        let remaining = (inner_main - sum_preferred).max(0.);
         let free = if sum_grow > 0. { 0. } else { remaining };
 
         let n = children.len() as f32;
@@ -455,7 +505,7 @@ impl UiTree {
             let c_node = self.node(c).ok_or(UiError::MissingNode(c))?;
             let g = c_node.layout_params.grow().inner();
             let final_w = if g > 0. && sum_grow > 0. {
-                remaining * (g / sum_grow)
+                child_sizes[i].x + remaining * (g / sum_grow)
             } else {
                 child_sizes[i].x
             };
@@ -482,6 +532,19 @@ impl UiTree {
                 );
                 self.set_node_aabb(c, child_aabb)?;
                 x += final_w + gap + extra_gap;
+            }
+        }
+
+        if matches!(params.align_cross(), Align::Stretch) {
+            for (i, &c) in children.iter().enumerate() {
+                let c_node = self.node(c).ok_or(UiError::MissingNode(c))?;
+                if !c_node.layout_dirty || matches!(c_node.layout_kind, LayoutKind::Absolute) {
+                    continue;
+                }
+                let current = c_node.aabb.size();
+                if (current - child_sizes[i]).length_squared() > 0.25 {
+                    let _ = self.layout_node(c, Constraint::Tight(current));
+                }
             }
         }
 
@@ -519,30 +582,27 @@ impl UiTree {
             0.
         };
 
-        let mut sum_fixed = 0.;
-        let mut sum_grow = 0.;
-        for (i, &c) in children.iter().enumerate() {
-            let c_node = self.node(c).ok_or(UiError::MissingNode(c))?;
-            let g = c_node.layout_params.grow().inner();
-            if g > 0. {
-                sum_grow += g;
-            } else {
-                sum_fixed += child_sizes[i].y;
-            }
-        }
+        let sum_grow = children
+            .iter()
+            .map(|&c| {
+                self.node(c)
+                    .map(|n| n.layout_params.grow().inner())
+                    .unwrap_or(0.)
+            })
+            .sum::<f32>();
+        let sum_preferred = child_sizes.iter().map(|s| s.y).sum::<f32>() + gap_total;
+
         let own_size = match constraint {
             Constraint::Tight(s) => s,
             Constraint::Loose => {
-                let content_h = sum_fixed + gap_total;
                 let content_w = child_sizes.iter().map(|s| s.x).fold(0., f32::max);
-                Vec2::new(content_w + pad.y + pad.w, content_h + pad.x + pad.z)
+                Vec2::new(content_w + pad.y + pad.w, sum_preferred + pad.x + pad.z)
             }
         };
 
         let inner_main = (own_size.y - pad.x - pad.z).max(0.);
         let inner_cross = (own_size.x - pad.y - pad.w).max(0.);
-
-        let remaining = (inner_main - sum_fixed - gap_total).max(0.);
+        let remaining = (inner_main - sum_preferred).max(0.);
         let free = if sum_grow > 0. { 0. } else { remaining };
 
         let n = child_sizes.len() as f32;
@@ -569,7 +629,7 @@ impl UiTree {
             let c_node = self.node(c).ok_or(UiError::MissingNode(c))?;
             let g = c_node.layout_params.grow().inner();
             let final_h = if g > 0. && sum_grow > 0. {
-                remaining * (g / sum_grow)
+                child_sizes[i].y + remaining * (g / sum_grow)
             } else {
                 child_sizes[i].y
             };
@@ -596,6 +656,19 @@ impl UiTree {
                 );
                 self.set_node_aabb(c, child_aabb)?;
                 y += final_h + gap + extra_gap;
+            }
+        }
+
+        if matches!(params.align_cross(), Align::Stretch) {
+            for (i, &c) in children.iter().enumerate() {
+                let c_node = self.node(c).ok_or(UiError::MissingNode(c))?;
+                if !c_node.layout_dirty || matches!(c_node.layout_kind, LayoutKind::Absolute) {
+                    continue;
+                }
+                let current = c_node.aabb.size();
+                if (current - child_sizes[i]).length_squared() > 0.25 {
+                    let _ = self.layout_node(c, Constraint::Tight(current));
+                }
             }
         }
 
@@ -658,7 +731,7 @@ impl UiTree {
         }
 
         match ev {
-            UiEvent::CursorMoved { pos } | UiEvent::PointerDown { pos, .. } => {
+            UiEvent::CursorMoved { pos } => {
                 // Update hover state first.
                 let old = self.hovered;
                 let new = self.hit_test_at(pos)?;
@@ -675,8 +748,56 @@ impl UiTree {
                 // Then dispatch the actual event, walking up until Handled/Captured.
                 if let Some(mut target) = new {
                     loop {
-                        let result = self.dispatch(target, &ev)?;
-                        match result {
+                        match self.dispatch(target, &ev)? {
+                            EventResult::Captured => {
+                                self.capture = Some(target);
+                                return Ok(());
+                            }
+                            EventResult::Focus => {
+                                self.focus_visible = true;
+                                self.focused = Some(target);
+                                self.capture = Some(target);
+                                return Ok(());
+                            }
+                            EventResult::Handled => return Ok(()),
+                            EventResult::Ignored => {
+                                if let Some(p) = self
+                                    .node(target)
+                                    .ok_or(UiError::MissingNode(target))?
+                                    .parent
+                                {
+                                    target = p;
+                                } else {
+                                    return Ok(());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            UiEvent::PointerDown { pos, .. } => {
+                // Clear focus before dispatching
+                self.focused = None;
+                self.focus_visible = false;
+
+                // Update hover state first.
+                let old = self.hovered;
+                let new = self.hit_test_at(pos)?;
+                if old != new {
+                    self.hovered = new;
+                    if let Some(o) = old {
+                        let _ = self.dispatch(o, &UiEvent::CursorLeft)?;
+                    }
+                    if let Some(n) = new {
+                        let _ = self.dispatch(n, &UiEvent::CursorEntered)?;
+                    }
+                }
+
+                // Then dispatch the actual event, walking up until Handled/Captured.
+                if let Some(mut target) = new {
+                    loop {
+                        match self.dispatch(target, &ev)? {
                             EventResult::Captured => {
                                 self.capture = Some(target);
                                 return Ok(());
@@ -767,6 +888,7 @@ pub struct UiNode {
 
     // Layout
     aabb: Aabb2d,
+    preferred_size: Vec2,
     check_pending: bool,
     layout_dirty: bool,
     layout_params: LayoutParams,
@@ -794,6 +916,8 @@ impl UiNode {
             children: Vec::new(),
             widget,
             aabb,
+            //REVIEW: Should this be `aabb` as a default?
+            preferred_size: Vec2::ZERO,
             check_pending: true,
             layout_dirty: true,
             layout_params,

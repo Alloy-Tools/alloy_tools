@@ -1607,7 +1607,7 @@ impl RenderState {
                     Err(e) => eprintln!("Shape error: {:?}", e),
                 }
             }
-            self.text_renderer.render(
+            self.text_renderer.render_batch(
                 &self.queue,
                 &self.atlases,
                 &mut self.text_renderer.start_pass(&view, &mut encoder),

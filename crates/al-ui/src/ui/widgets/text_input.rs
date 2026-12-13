@@ -100,7 +100,6 @@ impl Widget for TextInput {
         if self.text != self.cached_text {
             self.cached_text = self.text.clone();
             self.shaped = None;
-            check.mark_layout_dirty();
             check.mark_paint_dirty();
         }
         if self.hovered != self.hovered_cache {
@@ -115,14 +114,9 @@ impl Widget for TextInput {
     }
 
     fn preferred_size(&self, _: &crate::ui::tree::UiNode, _: Vec2) -> Vec2 {
-        let text_h = self
-            .shaped
-            .as_ref()
-            .map(|s| s.bounds().size().y)
-            .unwrap_or_else(|| self.placeholder.bounds().size().y);
         Vec2::new(
-            self.width.inner() + self.padding.x * 2.0,
-            text_h + self.padding.y * 2.0,
+            self.width.inner() + self.padding.x * 2.,
+            self.placeholder.bounds().size().y + self.padding.y * 2.,
         )
     }
 

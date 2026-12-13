@@ -44,6 +44,8 @@ pub struct Slider {
     knob_radius: EqHashf32,
     gap: EqHashf32,
     min_track_w: EqHashf32,
+    value_label_max_w: Option<EqHashf32>,
+    value_label_max_w_cache: Option<EqHashf32>,
 }
 
 impl Slider {
@@ -86,6 +88,8 @@ impl Slider {
             knob_radius: EqHashf32::new(10.),
             gap: EqHashf32::new(15.),
             min_track_w: EqHashf32::new(80.),
+            value_label_max_w: None,
+            value_label_max_w_cache: None,
         }
     }
 
@@ -122,6 +126,10 @@ impl Slider {
     pub fn set_value_label(&mut self, label: impl Into<Arc<ShapedText>>) {
         let label = label.into();
         if !Arc::ptr_eq(&label, &self.value_label) {
+            let w = label.bounds().size().x;
+            if w > self.value_label_max_w.map(|f| f.inner()).unwrap_or(0.) {
+                self.value_label_max_w = Some(EqHashf32::new(w));
+            }
             self.value_label = label;
             self.pending_check = true;
         }
@@ -183,9 +191,19 @@ impl Widget for Slider {
             self.label_cache = Arc::clone(&self.label);
             check.mark_layout_dirty();
         }
+        if self.value_label_max_w != self.value_label_max_w_cache {
+            self.value_label_max_w_cache = self.value_label_max_w;
+            check.mark_layout_dirty();
+        }
         if !Arc::ptr_eq(&self.value_label, &self.value_label_cache) {
             self.value_label_cache = Arc::clone(&self.value_label);
-            check.mark_layout_dirty();
+            if self.value_label.bounds().size().x
+                > self.value_label_max_w.map(|f| f.inner()).unwrap_or(0.) + 0.5
+            {
+                check.mark_layout_dirty();
+            } else {
+                check.mark_paint_dirty();
+            }
         }
         if (self.value - self.value_cache).abs() > 1e-6 {
             self.value_cache = self.value;
@@ -208,14 +226,17 @@ impl Widget for Slider {
         let h = label_size
             .y
             .max(value_size.y)
-            .max(self.knob_radius.inner() * 2.0);
+            .max(self.knob_radius.inner() * 2.);
+        let value_w = self
+            .value_label_max_w
+            .map(|f| f.inner())
+            .unwrap_or(value_size.x);
         Vec2::new(
-            (label_size.x + self.gap + self.min_track_w + self.gap + value_size.x).inner(),
+            label_size.x + self.gap.inner() + self.min_track_w.inner() + self.gap.inner() + value_w,
             h,
         )
     }
 
-    //TODO: move status chanegs into functions like button
     fn on_event(&mut self, ev: &UiEvent, view: NodeView) -> OnEvent {
         let aabb = view.aabb;
         let (track_x0, track_w) = self.track_range(aabb);
@@ -276,12 +297,35 @@ impl Widget for Slider {
         let cy = aabb.center().y;
         let (track_x0, track_w) = self.track_range(aabb);
 
+        // Reserve max width for the value label
+        if self.value_label_max_w.is_none() {
+            let min_s = format!("{:.*}", self.precision, self.min.inner());
+            let max_s = format!("{:.*}", self.precision, self.max.inner());
+            let mut max_w = self.value_label.bounds().size().x;
+
+            if let Ok(s) = atlases.shape(&min_s, self.font, self.shape_ops) {
+                max_w = max_w.max(s.bounds().size().x);
+            }
+            if let Ok(s) = atlases.shape(&max_s, self.font, self.shape_ops) {
+                max_w = max_w.max(s.bounds().size().x);
+            }
+
+            // max_w +5% + 1 px
+            self.value_label_max_w = Some(EqHashf32::new(max_w * 1.05 + 1.));
+            self.pending_check = true;
+        }
+
         // Reshape value label if the value changed since last update
         if (self.value - self.shaped_value).abs() > 1e-6 {
-            if let Ok(new_label) = self.reshape_value_label(atlases) {
-                self.value_label = Arc::new(new_label);
-                self.shaped_value = self.value;
+            let new_s = format!("{:.*}", self.precision, self.value.inner());
+            let old_s = format!("{:.*}", self.precision, self.shaped_value.inner());
+            if new_s != old_s {
+                if let Ok(new_label) = self.reshape_value_label(atlases) {
+                    self.value_label = Arc::new(new_label);
+                    self.pending_check = true;
+                }
             }
+            self.shaped_value = self.value;
         }
 
         // Label (left side)
