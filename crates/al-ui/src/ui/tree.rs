@@ -1,14 +1,17 @@
+use std::sync::Arc;
+
 use crate::{
     common::{Align, UiError},
-    text::atlas_state::AtlasState,
+    text::{atlas_state::AtlasState, common::ShapedText},
     ui::{
         event::{EventResult, UiEvent},
         layout::{Constraint, Justify, LayoutKind, LayoutParams},
         renderer::UiCommand,
         widget::{WidgetAction, WidgetBox},
+        widgets::Tooltip,
     },
 };
-use al_math::{aabb::Aabb2d, vec::Vec2};
+use al_math::{aabb::Aabb2d, vec::Vec2, EqHashf32};
 use al_structures::collections::stable_vec::{GenerationKey, StableVec};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -35,6 +38,7 @@ impl From<&UiNode> for NodeView {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UiTree {
     nodes: StableVec<UiNode>,
     root: NodeId,
@@ -43,11 +47,23 @@ pub struct UiTree {
     focused: Option<NodeId>,
     focus_visible: bool,
     pending_actions: Vec<(NodeId, WidgetAction)>,
+    // Tooltip
+    last_cursor: Vec2,
+    hover_elapsed: EqHashf32,
+    tooltip_delay: EqHashf32,
+    tooltip_visible: bool,
+    system_tooltip: Option<NodeId>,
 }
 impl UiTree {
     pub fn new(viewport: Aabb2d) -> Self {
         let mut nodes = StableVec::new();
-        let root = UiNode::new(None, viewport, LayoutParams::default(), LayoutKind::Row);
+        let root = UiNode::new(
+            None,
+            viewport,
+            LayoutParams::default(),
+            LayoutKind::Row,
+            None,
+        );
         let root_id = NodeId(nodes.insert(root));
         nodes[root_id.id()].id = root_id;
         Self {
@@ -58,6 +74,11 @@ impl UiTree {
             focused: None,
             focus_visible: false,
             pending_actions: Vec::new(),
+            last_cursor: Vec2::ZERO,
+            hover_elapsed: EqHashf32::ZERO,
+            tooltip_delay: EqHashf32::new(0.5),
+            tooltip_visible: false,
+            system_tooltip: None,
         }
     }
 
@@ -90,9 +111,16 @@ impl UiTree {
         kind: LayoutKind,
         params: LayoutParams,
         widget: Option<impl Into<Box<dyn WidgetBox>>>,
+        tooltip_label: Option<Arc<ShapedText>>,
     ) -> NodeId {
         let interactive = widget.is_some();
-        let mut node = UiNode::new(widget.map(Into::into), Aabb2d::default(), params, kind);
+        let mut node = UiNode::new(
+            widget.map(Into::into),
+            Aabb2d::default(),
+            params,
+            kind,
+            tooltip_label,
+        );
         node.interactive = interactive;
         let id = NodeId(self.nodes.insert(node));
         self.nodes[id.id()].id = id;
@@ -169,6 +197,68 @@ impl UiTree {
         self.mark_layout_dirty(id)
     }
 
+    pub fn set_tooltip(
+        &mut self,
+        id: NodeId,
+        label: Option<impl Into<Arc<ShapedText>>>,
+    ) -> Result<(), UiError> {
+        self.node_mut(id)
+            .ok_or(UiError::MissingNode(id))?
+            .tooltip_label = label.map(Into::into);
+        Ok(())
+    }
+
+    pub fn set_system_tooltip(&mut self, id: NodeId) -> Result<(), UiError> {
+        self.system_tooltip = Some(id);
+        self.set_layer(id, 100)?;
+        Ok(())
+    }
+
+    pub fn set_tooltip_delay(&mut self, seconds: impl Into<EqHashf32>) {
+        self.tooltip_delay = seconds.into();
+    }
+
+    pub fn update_tooltips(&mut self, dt: f32) -> Result<(), UiError> {
+        let Some(tid) = self.system_tooltip else {
+            return Ok(());
+        };
+        self.hover_elapsed += dt;
+
+        if self.hover_elapsed < self.tooltip_delay {
+            if self.tooltip_visible {
+                self.tooltip_visible = false;
+                self.with_widget(tid, |t: &mut Tooltip| t.hide())?;
+            }
+            return Ok(());
+        }
+
+        let label = self
+            .hovered
+            .and_then(|h| self.node(h))
+            .and_then(|n| n.tooltip_label.clone());
+
+        let Some(label) = label else {
+            if self.tooltip_visible {
+                self.tooltip_visible = false;
+                self.with_widget(tid, |t: &mut Tooltip| t.hide())?;
+            }
+            return Ok(());
+        };
+
+        self.tooltip_visible = true;
+        let lc = self.last_cursor;
+        let new_aabb = self.with_widget(tid, |t: &mut Tooltip| {
+            t.set_label(Arc::clone(&label));
+            t.show();
+            let pos = lc + [15., 15.];
+            Aabb2d::new(pos, pos + t.preferred_aabb())
+        })?;
+        self.set_node_aabb(tid, new_aabb).inspect_err(|_| {
+            let _ = self.with_widget(tid, |t: &mut Tooltip| t.hide());
+        })?;
+        Ok(())
+    }
+
     pub fn as_widget<W: WidgetBox, R>(
         &self,
         id: NodeId,
@@ -234,6 +324,15 @@ impl UiTree {
         }
         self.nodes[child.id()].parent = None;
         self.mark_layout_dirty(parent)
+    }
+
+    pub fn set_layer(&mut self, id: NodeId, layer: i32) -> Result<(), UiError> {
+        let node = self.node_mut(id).ok_or(UiError::MissingNode(id))?;
+        if node.layer != layer {
+            node.layer = layer;
+            self.mark_paint_dirty(id)?;
+        }
+        Ok(())
     }
 
     pub fn set_node_aabb(&mut self, id: NodeId, new_aabb: Aabb2d) -> Result<(), UiError> {
@@ -328,6 +427,35 @@ impl UiTree {
         }
         root.aabb = viewport;
         let _ = self.layout_node(root_id, Constraint::Tight(viewport.size()));
+        self.post_layout(root_id)?;
+        Ok(())
+    }
+
+    fn post_layout(&mut self, id: NodeId) -> Result<(), UiError> {
+        let key = id.id();
+        if {
+            let node = self.node(id).ok_or(UiError::MissingNode(id))?;
+            node.widget.is_some() && !node.children.is_empty()
+        } {
+            let child_sizes = self.nodes[key]
+                .children
+                .iter()
+                .map(|&c| self.node(c).map(|n| n.aabb().size()).unwrap_or(Vec2::ZERO))
+                .collect::<Vec<_>>();
+            let changed = self
+                .node_mut(id)
+                .unwrap()
+                .widget
+                .as_mut()
+                .unwrap()
+                .on_children_layout(&child_sizes);
+            if changed {
+                self.notify(id)?;
+            }
+        }
+        for c in self.nodes[key].children.clone() {
+            self.post_layout(c)?;
+        }
         Ok(())
     }
 
@@ -703,14 +831,20 @@ impl UiTree {
         Ok(())
     }
 
-    pub fn collect_commands(&self, out: &mut Vec<UiCommand>) -> Result<(), UiError> {
+    pub fn collect_commands(&self, out: &mut Vec<(i32, UiCommand)>) -> Result<(), UiError> {
         out.clear();
         self.collect_commands_node(self.root, out)
     }
 
-    fn collect_commands_node(&self, id: NodeId, out: &mut Vec<UiCommand>) -> Result<(), UiError> {
+    fn collect_commands_node(
+        &self,
+        id: NodeId,
+        out: &mut Vec<(i32, UiCommand)>,
+    ) -> Result<(), UiError> {
         let node = self.node(id).ok_or(UiError::MissingNode(id))?;
-        out.extend_from_slice(&node.own_commands);
+        for cmd in &node.own_commands {
+            out.push((node.layer, cmd.clone()));
+        }
         for &c in &node.children {
             self.collect_commands_node(c, out)?;
         }
@@ -732,11 +866,14 @@ impl UiTree {
 
         match ev {
             UiEvent::CursorMoved { pos } => {
+                self.last_cursor = pos;
+
                 // Update hover state first.
                 let old = self.hovered;
                 let new = self.hit_test_at(pos)?;
                 if old != new {
                     self.hovered = new;
+                    self.hover_elapsed = EqHashf32::ZERO;
                     if let Some(o) = old {
                         let _ = self.dispatch(o, &UiEvent::CursorLeft)?;
                     }
@@ -777,6 +914,8 @@ impl UiTree {
             }
 
             UiEvent::PointerDown { pos, .. } => {
+                self.last_cursor = pos;
+
                 // Clear focus before dispatching
                 self.focused = None;
                 self.focus_visible = false;
@@ -786,6 +925,7 @@ impl UiTree {
                 let new = self.hit_test_at(pos)?;
                 if old != new {
                     self.hovered = new;
+                    self.hover_elapsed = EqHashf32::ZERO;
                     if let Some(o) = old {
                         let _ = self.dispatch(o, &UiEvent::CursorLeft)?;
                     }
@@ -893,6 +1033,7 @@ pub struct UiNode {
     layout_dirty: bool,
     layout_params: LayoutParams,
     layout_kind: LayoutKind,
+    layer: i32,
 
     // Paint
     own_commands: Vec<UiCommand>,
@@ -901,6 +1042,7 @@ pub struct UiNode {
     // Interaction
     interactive: bool,
     clip: Option<Aabb2d>,
+    tooltip_label: Option<Arc<ShapedText>>,
 }
 
 impl UiNode {
@@ -909,6 +1051,7 @@ impl UiNode {
         aabb: Aabb2d,
         layout_params: LayoutParams,
         layout_kind: LayoutKind,
+        tooltip_label: Option<Arc<ShapedText>>,
     ) -> Self {
         Self {
             id: NodeId::default(),
@@ -916,16 +1059,17 @@ impl UiNode {
             children: Vec::new(),
             widget,
             aabb,
-            //REVIEW: Should this be `aabb` as a default?
             preferred_size: Vec2::ZERO,
             check_pending: true,
             layout_dirty: true,
             layout_params,
             layout_kind,
+            layer: 0,
             own_commands: Vec::new(),
             paint_dirty: true,
             interactive: false,
             clip: None,
+            tooltip_label,
         }
     }
 

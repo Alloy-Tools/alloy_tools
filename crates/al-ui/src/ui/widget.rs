@@ -68,6 +68,11 @@ pub trait Widget: std::fmt::Debug {
     fn hit_test(&self, node: &UiNode, pos: Vec2) -> bool {
         node.aabb().contains(pos)
     }
+    /// Called by the tree after layout completes for this node's subtree.
+    /// Return true if the widget changed (needs a dirty_check next frame).
+    fn on_children_layout(&mut self, _child_sizes: &[Vec2]) -> bool {
+        false
+    }
     fn on_event(&mut self, _ev: &UiEvent, _view: NodeView) -> OnEvent {
         OnEvent::new(EventResult::Ignored, false, None)
     }

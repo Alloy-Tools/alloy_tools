@@ -74,11 +74,11 @@ pub enum UiCommand {
     },
 }
 
-pub fn clip_of(command: &UiCommand) -> Option<Aabb2d> {
-    match command {
-        UiCommand::Quad { clip, .. } => *clip,
-        UiCommand::Sdf { clip, .. } => *clip,
-        UiCommand::Text { clip, .. } => *clip,
+pub fn clip_of(command: &(i32, UiCommand)) -> Option<Aabb2d> {
+    match command.1 {
+        UiCommand::Quad { clip, .. } => clip,
+        UiCommand::Sdf { clip, .. } => clip,
+        UiCommand::Text { clip, .. } => clip,
     }
 }
 
@@ -195,9 +195,10 @@ impl UiBatcher {
         &mut self.text_renderer
     }
 
+    //TODO: since layers arent used, use `&[UiCommand]` with `.map(|(_, cmd)| cmd)` instead of `&[(i32, UiCommand)]`
     pub fn render(
         &mut self,
-        commands: &[UiCommand],
+        commands: &[(i32, UiCommand)],
         queue: &wgpu::Queue,
         view: &wgpu::TextureView,
         encoder: &mut wgpu::CommandEncoder,
@@ -222,7 +223,7 @@ impl UiBatcher {
             let q0 = self.quads.len() as u32;
             let s0 = self.sdfs.len() as u32;
             let t0 = text_quad_count;
-            for cmd in &commands[range.clone()] {
+            for (_, cmd) in &commands[range.clone()] {
                 match cmd {
                     UiCommand::Quad { aabb, color, .. } => {
                         self.quads.push(QuadInstance::from_rect(*aabb, *color))
@@ -295,7 +296,7 @@ pub struct UiRenderer {
     viewport: Aabb2d,
     tree: UiTree,
     pending_events: Vec<UiEvent>,
-    commands: Vec<UiCommand>,
+    commands: Vec<(i32, UiCommand)>,
     batcher: UiBatcher,
 }
 
@@ -373,18 +374,19 @@ impl UiRenderer {
         &mut self,
         view: &wgpu::TextureView,
         encoder: &mut wgpu::CommandEncoder,
+        dt: f32,
     ) -> Result<(), UiError> {
         for ev in self.pending_events.drain(..) {
             self.tree.route_event(ev)?;
         }
-
+        self.tree.update_tooltips(dt)?;
         self.tree.run_layout(self.viewport)?;
         self.tree.propagate_clip(None)?;
         self.tree.run_paint(&self.batcher.atlases)?;
         self.tree.collect_commands(&mut self.commands)?;
-
+        self.commands.sort_by_key(|(l, _)| *l);
         self.batcher
-            .render(&mut self.commands, &self.queue, view, encoder);
+            .render(&self.commands, &self.queue, view, encoder);
         Ok(())
     }
 

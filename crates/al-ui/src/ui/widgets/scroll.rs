@@ -83,6 +83,18 @@ impl Widget for Scroll {
         self.offset
     }
 
+    fn on_children_layout(&mut self, child_sizes: &[Vec2]) -> bool {
+        let Some(&s) = child_sizes.first() else {
+            return false;
+        };
+        let new_size = Some(s);
+        if new_size == self.content_size {
+            return false;
+        }
+        self.content_size = new_size;
+        true
+    }
+
     fn on_event(&mut self, ev: &UiEvent, view: crate::ui::tree::NodeView) -> OnEvent {
         self.viewport_size = view.aabb.size();
         if let UiEvent::Scroll { delta, .. } = ev {

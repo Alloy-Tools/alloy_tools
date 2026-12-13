@@ -287,7 +287,8 @@ impl ApplicationHandler for App {
                         };
                         let view = surface_texture.texture.create_view(&Default::default());
                         let mut encoder = rs.device.create_command_encoder(&Default::default());
-                        state.render(&view, &mut encoder).unwrap();
+                        //TODO: Pass actual `dt`
+                        state.render(&view, &mut encoder, 0.01).unwrap();
                         rs.queue.submit(Some(encoder.finish()));
                         rs.queue.present(surface_texture);
                     }

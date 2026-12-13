@@ -1,17 +1,19 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 use al_math::{
     aabb::Aabb2d,
     vec::{Vec2, Vec4},
 };
 use al_ui::{
-    common::{Align, Globals, UiError}, text::common::{Charset, FontHandle, FontSpec, ShapeOptions}, ui::{
+    common::{Align, Globals, UiError},
+    text::common::{Charset, FontHandle, FontSpec, ShapeOptions},
+    ui::{
         event::UiEvent,
         layout::{Justify, LayoutKind, LayoutParams},
         renderer::UiRenderer,
         tree::NodeId,
         widget::WidgetAction,
-        widgets::{Button, Checkbox, Label, ProgressBar, Slider, TextInput},
+        widgets::{Button, Checkbox, Label, ProgressBar, Slider, TextInput, Tooltip},
     },
 };
 
@@ -65,19 +67,33 @@ impl UiState {
         state.font = font;
         let root_id = state.renderer().tree().root_id();
 
-        let label_shape = state
-            .renderer
-            .shape("Label", font, ShapeOptions::new(30.))
-            .unwrap();
+        let label_shape = Arc::new(
+            state
+                .renderer
+                .shape("Label", font, ShapeOptions::new(30.))
+                .unwrap(),
+        );
         let text_shape_ops = ShapeOptions::new(20.);
         let text_shape = state
             .renderer
             .shape("Type Here", font, text_shape_ops)
             .unwrap();
+        let text_tooltip = Arc::new(
+            state
+                .renderer
+                .shape("This is a text input field", font, ShapeOptions::new(20.))
+                .unwrap(),
+        );
         let checkbox_shape = state
             .renderer
             .shape("Checkbox", font, ShapeOptions::new(30.))
             .unwrap();
+        let check_tooltip = Arc::new(
+            state
+                .renderer
+                .shape("This is a checkbox", font, ShapeOptions::new(20.))
+                .unwrap(),
+        );
         let slider_shape_ops = ShapeOptions::new(20.);
         let slider_label = state
             .renderer()
@@ -91,22 +107,39 @@ impl UiState {
             .renderer
             .shape("Play", font, ShapeOptions::new(30.))
             .unwrap();
+        let button_tooltip = Arc::new(
+            state
+                .renderer
+                .shape("This is a button", font, ShapeOptions::new(20.))
+                .unwrap(),
+        );
 
         let tree = state.renderer.tree_mut();
+        let tip_id = tree.create_node(
+            LayoutKind::Absolute,
+            LayoutParams::default(),
+            Some(Tooltip::new(label_shape.clone())),
+            None,
+        );
+        tree.add_child(root_id, tip_id).unwrap();
+        tree.set_system_tooltip(tip_id).unwrap();
         let content_id = tree.create_node(
             LayoutKind::Column,
             LayoutParams::default().with_gap(20.).with_padding(8.),
             Some(al_ui::ui::widgets::Content),
+            None,
         );
         let label_id = tree.create_node(
             LayoutKind::Row,
             LayoutParams::default(),
             Some(Label::new(label_shape, Vec4::ONE)),
+            None,
         );
         let text_id = tree.create_node(
             LayoutKind::Row,
             LayoutParams::default().with_clip_to_self(true),
             Some(TextInput::new(text_shape, font, text_shape_ops, 120.)),
+            Some(text_tooltip),
         );
         let checkbox_id = tree.create_node(
             LayoutKind::Row,
@@ -121,11 +154,13 @@ impl UiState {
                 false,
                 false,
             )),
+            Some(check_tooltip),
         );
         let progress_bar_id = tree.create_node(
             LayoutKind::Row,
             LayoutParams::default(),
             Some(ProgressBar::new(120., 0., Vec4::ONE, [1., 0., 0., 1.], 20.)),
+            None,
         );
         let slider_id = tree.create_node(
             LayoutKind::Row,
@@ -140,6 +175,7 @@ impl UiState {
                 1.,
                 2,
             )),
+            None,
         );
         let play_button_id = tree.create_node(
             LayoutKind::Row,
@@ -150,6 +186,7 @@ impl UiState {
                 [0.3, 0.6, 0.3, 1.],
                 false,
             )),
+            Some(button_tooltip),
         );
 
         state.ids.insert("Content".into(), content_id);
@@ -172,6 +209,7 @@ impl UiState {
             LayoutKind::Column,
             LayoutParams::default().with_grow(1.),
             Some(al_ui::ui::widgets::Scroll::new([0., 0.], None)),
+            None,
         );
         state.ids.insert("Scroll".into(), scroll_id);
         tree.add_child(scroll_id, content_id).unwrap();
@@ -184,6 +222,7 @@ impl UiState {
                 .with_grow(1.)
                 .with_clip_to_self(true),
             Some(al_ui::ui::widgets::Panel::new([0.05, 0.05, 0.08, 1.])),
+            None,
         );
         state.ids.insert("Sidebar".into(), sidebar_id);
         tree.add_child(sidebar_id, scroll_id).unwrap();
@@ -195,6 +234,7 @@ impl UiState {
                 .with_gap(8.)
                 .with_grow(3.),
             Some(al_ui::ui::widgets::Panel::new([0.08, 0.08, 0.1, 1.])),
+            None,
         );
 
         tree.add_child(root_id, sidebar_id).unwrap();
@@ -282,20 +322,8 @@ impl UiState {
         &mut self,
         view: &wgpu::TextureView,
         encoder: &mut wgpu::CommandEncoder,
+        dt: f32,
     ) -> Result<(), UiError> {
-        let content_height = self
-            .renderer
-            .tree()
-            .node(*self.ids.get("Content").unwrap())
-            .map(|n| n.aabb().size().y)
-            .unwrap_or(0.);
-        self.renderer
-            .tree_mut()
-            .with_widget(
-                *self.ids.get("Scroll").unwrap(),
-                |s: &mut al_ui::ui::widgets::Scroll| s.set_content_size(Some([0., content_height])),
-            )
-            .unwrap();
-        self.renderer_mut().render(view, encoder)
+        self.renderer_mut().render(view, encoder, dt)
     }
 }
