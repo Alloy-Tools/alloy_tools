@@ -3,8 +3,12 @@ use crate::{
     ui_state::UiState,
 };
 use al_math::aabb::Aabb2d;
-use al_ui::text::common::{
-    AtlasHandle, FontHandle, OutlineSpec, ShapeOptions, TextInstance, TextStyle, WaveSpec, WrapMode,
+use al_ui::{
+    text::common::{
+        AtlasHandle, FontHandle, OutlineSpec, ShapeOptions, TextInstance, TextStyle, WaveSpec,
+        WrapMode,
+    },
+    ui::action::ActionRegistry,
 };
 use std::sync::Arc;
 use winit::{application::ApplicationHandler, event::WindowEvent, window::Window};
@@ -20,7 +24,7 @@ pub enum State {
     Designer(DesignerState),
     Showcase(ShowcaseState),
     Text,
-    Ui(UiState),
+    Ui(UiState, ActionRegistry<UiState>),
 }
 
 pub struct App {
@@ -56,9 +60,11 @@ impl App {
             State::Designer(state) => state.update(),
             State::Showcase(state) => state.update(),
             State::Text => {}
-            State::Ui(state) => {
+            State::Ui(state, action_handlers) => {
                 if let Some(rs) = &mut self.render_state {
                     rs.atlas_timeline.tick();
+                    let actions = state.renderer_mut().take_actions();
+                    action_handlers.dispatch(state, actions);
                     state.update(rs.atlas_timeline.time())
                 }
             }
@@ -129,16 +135,21 @@ impl ApplicationHandler for App {
                                             [size.width as f32, size.height as f32]
                                         })
                                         .expect("Event comes from window");
-                                    self.state = State::Ui(UiState::new(
+
+                                    let (state, registry) = UiState::new(
                                         &rs.device,
                                         &rs.queue,
                                         Aabb2d::new([0., 0.], size),
                                         rs.config.format,
                                         size,
-                                    ));
+                                    );
+
+                                    self.state = State::Ui(state, registry);
                                 }
                             }
-                            State::Ui(_) => self.state = State::Designer(DesignerState::default()),
+                            State::Ui(_, _) => {
+                                self.state = State::Designer(DesignerState::default())
+                            }
                         }
                         return;
                     }
@@ -278,7 +289,7 @@ impl ApplicationHandler for App {
                         );
                     }
                 }
-                State::Ui(state) => {
+                State::Ui(state, _) => {
                     if let Some(rs) = &self.render_state {
                         let surface_texture = match rs.surface.get_current_texture() {
                             wgpu::CurrentSurfaceTexture::Success(t)
@@ -305,7 +316,7 @@ impl ApplicationHandler for App {
             State::Designer(state) => state.window_event(event),
             State::Showcase(state) => state.window_event(event),
             State::Text => {}
-            State::Ui(state) => state.window_event(event),
+            State::Ui(state, _) => state.window_event(event),
         }
     }
 }

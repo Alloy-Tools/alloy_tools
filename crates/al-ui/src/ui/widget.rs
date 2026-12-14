@@ -1,22 +1,14 @@
 use crate::{
     text::atlas_state::AtlasState,
     ui::{
+        action::WidgetAction,
         event::{EventResult, UiEvent},
         renderer::{DirtyCheck, UiCommand},
         tree::{NodeView, UiNode},
     },
 };
-use al_math::{vec::Vec2, EqHashf32};
+use al_math::vec::Vec2;
 use al_structures::traits::AsAny;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum WidgetAction {
-    Clicked,
-    TextChanged,
-    FloatChanged(EqHashf32),
-    BoolChanged(bool),
-    IntChanged(i32),
-}
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct OnEvent {
@@ -77,6 +69,10 @@ pub trait Widget: std::fmt::Debug {
         OnEvent::new(EventResult::Ignored, false, None)
     }
     fn update(&mut self, view: NodeView, commands: &mut Vec<UiCommand>, atlases: &AtlasState);
+    /// Called once before the first layout runs.
+    /// Widgets that need to shape text or measure metrics
+    /// can do so here so they are stable from the first frame.
+    fn prime(&mut self, _atlases: &AtlasState) {}
 }
 
 pub trait WidgetBox: Widget + AsAny {

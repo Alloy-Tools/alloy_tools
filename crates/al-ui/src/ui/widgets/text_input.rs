@@ -1,9 +1,10 @@
 use crate::{
     text::common::{FontHandle, ShapeOptions, ShapedText, TextStyle},
     ui::{
+        action::WidgetAction,
         event::{EventResult, UiEvent},
         renderer::{DirtyCheck, UiCommand},
-        widget::{OnEvent, Widget, WidgetAction},
+        widget::{OnEvent, Widget},
     },
 };
 use al_math::{
@@ -22,15 +23,20 @@ pub struct TextInput {
     shape_ops: ShapeOptions,
     shaped: Option<Arc<ShapedText>>,
     cursor_byte: usize,
+    cursor_byte_cache: usize,
+    cursor_last_rendered: usize,
+    scroll_x: EqHashf32,
+    scroll_x_cache: EqHashf32,
     hovered: bool,
     hovered_cache: bool,
     focused: bool,
     focused_cache: bool,
     pending_check: bool,
     // style
+    corner_radii: Vec4,
+    corner_radii_cache: Vec4,
     padding: Vec2,
     width: EqHashf32,
-    scroll_x: EqHashf32,
     bg_color: Vec4,
     focus_color: Vec4,
     text_color: Vec4,
@@ -43,7 +49,9 @@ impl TextInput {
         font: FontHandle,
         shape_ops: ShapeOptions,
         width: impl Into<EqHashf32>,
+        corner_radii: impl Into<Vec4>,
     ) -> Self {
+        let corner_radii = corner_radii.into();
         Self {
             text: String::new(),
             cached_text: String::new(),
@@ -52,14 +60,19 @@ impl TextInput {
             shape_ops,
             shaped: None,
             cursor_byte: 0,
+            cursor_byte_cache: 0,
+            cursor_last_rendered: 0,
+            scroll_x: EqHashf32::ZERO,
+            scroll_x_cache: EqHashf32::ZERO,
             hovered: false,
             hovered_cache: false,
             focused: false,
             focused_cache: false,
             pending_check: true,
+            corner_radii,
+            corner_radii_cache: corner_radii,
             padding: Vec2::new(8., 6.),
             width: width.into(),
-            scroll_x: EqHashf32::ZERO,
             bg_color: Vec4::new(0.12, 0.12, 0.15, 1.),
             focus_color: Vec4::new(0.2, 0.15, 0.35, 1.),
             text_color: Vec4::ONE,
@@ -87,6 +100,14 @@ impl TextInput {
     fn char_index_of_byte(&self, byte: usize) -> usize {
         self.text[..byte].chars().count()
     }
+
+    pub fn set_corner_radii(&mut self, corner_radii: impl Into<Vec4>) {
+        let corner_radii = corner_radii.into();
+        if corner_radii != self.corner_radii {
+            self.corner_radii = corner_radii;
+            self.pending_check = true;
+        }
+    }
 }
 
 impl Widget for TextInput {
@@ -102,12 +123,24 @@ impl Widget for TextInput {
             self.shaped = None;
             check.mark_paint_dirty();
         }
+        if self.cursor_byte != self.cursor_byte_cache {
+            self.cursor_byte_cache = self.cursor_byte;
+            check.mark_paint_dirty();
+        }
+        if self.scroll_x != self.scroll_x_cache {
+            self.scroll_x_cache = self.scroll_x;
+            check.mark_paint_dirty();
+        }
         if self.hovered != self.hovered_cache {
             self.hovered_cache = self.hovered;
             check.mark_paint_dirty();
         }
         if self.focused != self.focused_cache {
             self.focused_cache = self.focused;
+            check.mark_paint_dirty();
+        }
+        if self.corner_radii != self.corner_radii_cache {
+            self.corner_radii_cache = self.corner_radii;
             check.mark_paint_dirty();
         }
         check
@@ -248,6 +281,19 @@ impl Widget for TextInput {
                 }
                 OnEvent::new(EventResult::Ignored, false, None)
             }
+            UiEvent::Scroll { delta, pos } if view.aabb.contains(*pos) => {
+                let text_w = self
+                    .shaped
+                    .as_ref()
+                    .map(|s| s.bounds().size().x)
+                    .unwrap_or(0.);
+                let visible_w = (view.aabb.size().x - self.padding.x * 2.).max(1.);
+                let max_scroll = (text_w - visible_w).max(0.);
+                let dx = -delta.y * 20.;
+                self.scroll_x = EqHashf32::new((self.scroll_x.inner() + dx).clamp(0., max_scroll));
+                self.pending_check = true;
+                OnEvent::new(EventResult::Handled, true, None)
+            }
             _ => OnEvent::new(EventResult::Ignored, false, None),
         }
     }
@@ -275,34 +321,39 @@ impl Widget for TextInput {
         } else {
             self.bg_color
         };
-        commands.push(UiCommand::Quad {
-            aabb: view.aabb,
-            color: bg,
-            clip: view.clip,
-        });
+        commands.push(UiCommand::rect(
+            view.aabb,
+            bg,
+            self.corner_radii,
+            view.clip,
+        ));
 
         let text_w = self
             .shaped
             .as_ref()
             .map(|s| s.bounds().size().x)
             .unwrap_or(0.);
-        let visible_w = view.aabb.size().x - self.padding.x * 2.0;
+        let visible_w = (view.aabb.size().x - self.padding.x * 2.).max(1.);
         let cursor_x = self
             .current_stops()
             .map(|s| s[self.char_index_of_byte(self.cursor_byte).min(s.len() - 1)])
             .unwrap_or(EqHashf32::ZERO)
             .inner();
 
-        if cursor_x - self.scroll_x < 2. {
-            self.scroll_x = (cursor_x - 2.).max(0.).into();
-        } else if cursor_x - self.scroll_x > visible_w - 4. {
-            self.scroll_x = (cursor_x - visible_w + 4.).into();
+        if self.cursor_byte != self.cursor_last_rendered {
+            self.cursor_last_rendered = self.cursor_byte;
+            let margin = 4.;
+            if cursor_x - self.scroll_x < margin {
+                self.scroll_x = (cursor_x - margin).max(0.).into();
+            } else if cursor_x - self.scroll_x > visible_w - margin {
+                self.scroll_x = (cursor_x - visible_w + margin).into();
+            }
         }
-        self.scroll_x = self
-            .scroll_x
-            .min((text_w - visible_w).into())
-            .max(EqHashf32::ZERO);
-
+        self.scroll_x = self.scroll_x.clamp(
+            EqHashf32::ZERO,
+            EqHashf32::new((text_w - visible_w).max(0.)),
+        );
+        self.scroll_x_cache = self.scroll_x;
         let text_origin = Vec2::new(
             view.aabb.min.x + self.padding.x - self.scroll_x.inner(),
             view.aabb.min.y + self.padding.y,

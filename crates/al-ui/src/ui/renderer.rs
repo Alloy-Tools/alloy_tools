@@ -11,9 +11,9 @@ use crate::{
         TextRenderer,
     },
     ui::{
+        action::WidgetAction,
         event::UiEvent,
         tree::{NodeId, UiTree},
-        widget::WidgetAction,
     },
 };
 use al_math::{
@@ -74,11 +74,32 @@ pub enum UiCommand {
     },
 }
 
-pub fn clip_of(command: &(i32, UiCommand)) -> Option<Aabb2d> {
-    match command.1 {
-        UiCommand::Quad { clip, .. } => clip,
-        UiCommand::Sdf { clip, .. } => clip,
-        UiCommand::Text { clip, .. } => clip,
+impl UiCommand {
+    /// Push a rect: pure quad if no rounding, SDF otherwise.
+    pub fn rect(aabb: Aabb2d, color: Vec4, radii: Vec4, clip: Option<Aabb2d>) -> Self {
+        if radii == Vec4::ZERO {
+            Self::Quad { aabb, color, clip }
+        } else {
+            Self::Sdf {
+                prim: Sdf2dPrim::rounded_rect(
+                    aabb.center(),
+                    aabb.size() * 0.5,
+                    radii,
+                    [1., 0., 0., 1.],
+                    color,
+                    Vec4::ZERO,
+                ),
+                clip,
+            }
+        }
+    }
+}
+
+pub fn clip_of(command: &UiCommand) -> Option<Aabb2d> {
+    match command {
+        UiCommand::Quad { clip, .. } => *clip,
+        UiCommand::Sdf { clip, .. } => *clip,
+        UiCommand::Text { clip, .. } => *clip,
     }
 }
 
@@ -198,7 +219,7 @@ impl UiBatcher {
     //TODO: since layers arent used, use `&[UiCommand]` with `.map(|(_, cmd)| cmd)` instead of `&[(i32, UiCommand)]`
     pub fn render(
         &mut self,
-        commands: &[(i32, UiCommand)],
+        commands: &[UiCommand],
         queue: &wgpu::Queue,
         view: &wgpu::TextureView,
         encoder: &mut wgpu::CommandEncoder,
@@ -223,7 +244,7 @@ impl UiBatcher {
             let q0 = self.quads.len() as u32;
             let s0 = self.sdfs.len() as u32;
             let t0 = text_quad_count;
-            for (_, cmd) in &commands[range.clone()] {
+            for cmd in &commands[range.clone()] {
                 match cmd {
                     UiCommand::Quad { aabb, color, .. } => {
                         self.quads.push(QuadInstance::from_rect(*aabb, *color))
@@ -296,7 +317,8 @@ pub struct UiRenderer {
     viewport: Aabb2d,
     tree: UiTree,
     pending_events: Vec<UiEvent>,
-    commands: Vec<(i32, UiCommand)>,
+    layers: Vec<(i32, UiCommand)>,
+    commands: Vec<UiCommand>,
     batcher: UiBatcher,
 }
 
@@ -315,6 +337,7 @@ impl UiRenderer {
             tree: UiTree::new(viewport),
             viewport,
             pending_events: Vec::new(),
+            layers: Vec::new(),
             commands: Vec::new(),
             batcher: UiBatcher::new(
                 device,
@@ -361,6 +384,25 @@ impl UiRenderer {
         self.batcher.atlases.shape(text, font, options)
     }
 
+    pub fn create_node(
+        &mut self,
+        kind: super::layout::LayoutKind,
+        params: super::layout::LayoutParams,
+        widget: Option<impl Into<Box<dyn super::widget::WidgetBox>>>,
+        tooltip_label: Option<Arc<ShapedText>>,
+    ) -> NodeId {
+        self.tree
+            .create_node(kind, params, widget, tooltip_label, &self.batcher.atlases)
+    }
+
+    pub fn add_child(&mut self, parent: NodeId, child: NodeId) -> Result<(), UiError> {
+        self.tree.add_child(parent, child)
+    }
+
+    pub fn remove_child(&mut self, parent: NodeId, child: NodeId) -> Result<(), UiError> {
+        self.tree.remove_child(parent, child)
+    }
+
     pub fn take_actions(&mut self) -> Vec<(NodeId, WidgetAction)> {
         self.tree.take_actions()
     }
@@ -383,8 +425,8 @@ impl UiRenderer {
         self.tree.run_layout(self.viewport)?;
         self.tree.propagate_clip(None)?;
         self.tree.run_paint(&self.batcher.atlases)?;
-        self.tree.collect_commands(&mut self.commands)?;
-        self.commands.sort_by_key(|(l, _)| *l);
+        self.tree
+            .collect_commands(&mut self.layers, &mut self.commands)?;
         self.batcher
             .render(&self.commands, &self.queue, view, encoder);
         Ok(())

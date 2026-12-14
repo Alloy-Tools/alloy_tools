@@ -4,10 +4,11 @@ use crate::{
     common::{Align, UiError},
     text::{atlas_state::AtlasState, common::ShapedText},
     ui::{
+        action::WidgetAction,
         event::{EventResult, UiEvent},
         layout::{Constraint, Justify, LayoutKind, LayoutParams},
         renderer::UiCommand,
-        widget::{WidgetAction, WidgetBox},
+        widget::WidgetBox,
         widgets::Tooltip,
     },
 };
@@ -112,10 +113,15 @@ impl UiTree {
         params: LayoutParams,
         widget: Option<impl Into<Box<dyn WidgetBox>>>,
         tooltip_label: Option<Arc<ShapedText>>,
+        atlases: &AtlasState,
     ) -> NodeId {
         let interactive = widget.is_some();
         let mut node = UiNode::new(
-            widget.map(Into::into),
+            widget.map(|w| {
+                let mut w = w.into();
+                w.prime(atlases);
+                w
+            }),
             Aabb2d::default(),
             params,
             kind,
@@ -831,9 +837,20 @@ impl UiTree {
         Ok(())
     }
 
-    pub fn collect_commands(&self, out: &mut Vec<(i32, UiCommand)>) -> Result<(), UiError> {
+    pub fn collect_commands(
+        &self,
+        layered: &mut Vec<(i32, UiCommand)>,
+        out: &mut Vec<UiCommand>,
+    ) -> Result<(), UiError> {
+        layered.clear();
+        self.collect_commands_node(self.root, layered)?;
+        layered.sort_by_key(|(l, _)| *l);
         out.clear();
-        self.collect_commands_node(self.root, out)
+        out.reserve(layered.len());
+        for (_, cmd) in layered.drain(..) {
+            out.push(cmd);
+        }
+        Ok(())
     }
 
     fn collect_commands_node(

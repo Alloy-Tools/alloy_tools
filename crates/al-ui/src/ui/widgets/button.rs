@@ -16,6 +16,8 @@ pub struct Button {
     label_cache: Arc<ShapedText>,
     padding: Vec2,
     padding_cache: Vec2,
+    corner_radii: Vec4,
+    corner_radii_cache: Vec4,
     color: Vec4,
     color_cache: Vec4,
     hovered: bool,
@@ -30,17 +32,21 @@ impl Button {
     pub fn new(
         label: impl Into<Arc<ShapedText>>,
         padding: impl Into<Vec2>,
+        corner_radii: impl Into<Vec4>,
         color: impl Into<Vec4>,
         focus_on_click: bool,
     ) -> Self {
         let label = label.into();
         let padding = padding.into();
+        let corner_radii = corner_radii.into();
         let color = color.into();
         Self {
             label_cache: Arc::clone(&label),
             label,
             padding,
             padding_cache: padding,
+            corner_radii,
+            corner_radii_cache: corner_radii,
             color,
             color_cache: color,
             hovered: false,
@@ -55,6 +61,22 @@ impl Button {
     pub fn set_label(&mut self, label: Arc<ShapedText>) {
         if !Arc::ptr_eq(&label, &self.label) {
             self.label = label;
+            self.pending_check = true;
+        }
+    }
+
+    pub fn set_padding(&mut self, padding: impl Into<Vec2>) {
+        let padding = padding.into();
+        if padding != self.padding {
+            self.padding = padding;
+            self.pending_check = true;
+        }
+    }
+
+    pub fn set_corner_radii(&mut self, corner_radii: impl Into<Vec4>) {
+        let corner_radii = corner_radii.into();
+        if corner_radii != self.corner_radii {
+            self.corner_radii = corner_radii;
             self.pending_check = true;
         }
     }
@@ -92,6 +114,14 @@ impl Widget for Button {
         if !Arc::ptr_eq(&self.label, &self.label_cache) {
             self.label_cache = Arc::clone(&self.label);
             check.mark_layout_dirty();
+        }
+        if self.padding != self.padding_cache {
+            self.padding_cache = self.padding;
+            check.mark_layout_dirty();
+        }
+        if self.corner_radii != self.corner_radii_cache {
+            self.corner_radii_cache = self.corner_radii;
+            check.mark_paint_dirty();
         }
         if self.color != self.color_cache {
             self.color_cache = self.color;
@@ -148,7 +178,7 @@ impl Widget for Button {
                     OnEvent::new(
                         EventResult::Handled,
                         true,
-                        Some(crate::ui::widget::WidgetAction::Clicked),
+                        Some(crate::ui::action::WidgetAction::Clicked),
                     )
                 } else if was_pressed {
                     OnEvent::new(EventResult::Handled, true, None)
@@ -174,11 +204,7 @@ impl Widget for Button {
         } else {
             self.color
         };
-        commands.push(UiCommand::Quad {
-            aabb: view.aabb,
-            color: bg,
-            clip: view.clip,
-        });
+        commands.push(UiCommand::rect(view.aabb, bg, self.corner_radii, view.clip));
 
         // Center the label inside the button
         let label_size = self.label.bounds().size();

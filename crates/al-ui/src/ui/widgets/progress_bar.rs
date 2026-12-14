@@ -16,6 +16,8 @@ pub struct ProgressBar {
     width_cache: EqHashf32,
     value: EqHashf32,
     value_cache: EqHashf32,
+    corner_radii: Vec4,
+    corner_radii_cache: Vec4,
     track_color: Vec4,
     fill_color: Vec4,
     height: EqHashf32,
@@ -29,14 +31,18 @@ impl ProgressBar {
         track_color: impl Into<Vec4>,
         fill_color: impl Into<Vec4>,
         height: impl Into<EqHashf32>,
+        corner_radii: impl Into<Vec4>,
     ) -> Self {
         let width = width.into();
         let value = value.into();
+        let corner_radii = corner_radii.into();
         Self {
             width,
             width_cache: width,
             value,
             value_cache: value,
+            corner_radii,
+            corner_radii_cache: corner_radii,
             track_color: track_color.into(),
             fill_color: fill_color.into(),
             height: height.into(),
@@ -59,6 +65,14 @@ impl ProgressBar {
             self.pending_check = true;
         }
     }
+
+    pub fn set_corner_radii(&mut self, corner_radii: impl Into<Vec4>) {
+        let corner_radii = corner_radii.into();
+        if corner_radii != self.corner_radii {
+            self.corner_radii = corner_radii;
+            self.pending_check = true;
+        }
+    }
 }
 
 impl Widget for ProgressBar {
@@ -74,6 +88,10 @@ impl Widget for ProgressBar {
         }
         if self.value_cache != self.value {
             self.value_cache = self.value;
+            check.mark_paint_dirty();
+        }
+        if self.corner_radii != self.corner_radii_cache {
+            self.corner_radii_cache = self.corner_radii;
             check.mark_paint_dirty();
         }
         check
@@ -94,20 +112,22 @@ impl Widget for ProgressBar {
         let track_min = Vec2::new(view.aabb.min.x, view.aabb.center().y - h * 0.5);
         let track_max = Vec2::new(view.aabb.max.x, view.aabb.center().y + h * 0.5);
 
-        commands.push(UiCommand::Quad {
-            aabb: Aabb2d::new(track_min, track_max),
-            color: self.track_color,
-            clip: view.clip,
-        });
+        commands.push(UiCommand::rect(
+            Aabb2d::new(track_min, track_max),
+            self.track_color,
+            self.corner_radii,
+            view.clip,
+        ));
 
         let v = self.value.inner().clamp(0.0, 1.0);
         if v > 0. {
             let fill_max = Vec2::new(track_min.x + (track_max.x - track_min.x) * v, track_max.y);
-            commands.push(UiCommand::Quad {
-                aabb: Aabb2d::new(track_min, fill_max),
-                color: self.fill_color,
-                clip: view.clip,
-            });
+            commands.push(UiCommand::rect(
+                Aabb2d::new(track_min, fill_max),
+                self.fill_color,
+                self.corner_radii,
+                view.clip,
+            ));
         }
     }
 }

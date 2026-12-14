@@ -5,7 +5,10 @@ use al_math::{
     vec::{Vec2, Vec4},
     EqHashf32,
 };
-use std::{collections::HashMap, path::PathBuf};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::PathBuf,
+};
 
 pub const EFFECT_UNDERLINE: u32 = 1;
 pub const EFFECT_STRIKE: u32 = 1 << 1;
@@ -20,17 +23,55 @@ pub const EFFECT_ITALIC: u32 = 1 << 9;
 pub const EFFECT_GRADIENT: u32 = 1 << 10;
 
 /// Everything the renderer needs to draw one glyph.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct GlyphInfo {
     /// Atlas UVs, already normalized to [0,1].
-    pub uv_min: [f32; 2],
-    pub uv_max: [f32; 2],
+    uv_min: Vec2,
+    uv_max: Vec2,
     /// Quad size in pixels at the reference em size (before scaling).
-    pub quad_size: [f32; 2],
+    quad_size: Vec2,
     /// Offset from pen origin to the top-left of the quad, in pixels.
-    pub bearing: [f32; 2],
+    bearing: Vec2,
     /// How far to advance the pen after this glyph, in pixels.
-    pub advance: f32,
+    advance: EqHashf32,
+}
+
+impl GlyphInfo {
+    pub fn new(
+        uv_min: impl Into<Vec2>,
+        uv_max: impl Into<Vec2>,
+        quad_size: impl Into<Vec2>,
+        bearing: impl Into<Vec2>,
+        advance: impl Into<EqHashf32>,
+    ) -> Self {
+        Self {
+            uv_min: uv_min.into(),
+            uv_max: uv_max.into(),
+            quad_size: quad_size.into(),
+            bearing: bearing.into(),
+            advance: advance.into(),
+        }
+    }
+
+    pub fn uv_min(&self) -> Vec2 {
+        self.uv_min
+    }
+
+    pub fn uv_max(&self) -> Vec2 {
+        self.uv_max
+    }
+
+    pub fn quad_size(&self) -> Vec2 {
+        self.quad_size
+    }
+
+    pub fn bearing(&self) -> Vec2 {
+        self.bearing
+    }
+
+    pub fn advance(&self) -> EqHashf32 {
+        self.advance
+    }
 }
 
 #[repr(C)]
@@ -225,7 +266,7 @@ impl TextQuad {
 }
 
 // ----- Font Registration -----
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 /// A font atlas with glyph metadata for rendering.
 pub struct FontAtlas {
     size: u32,
@@ -287,15 +328,21 @@ impl FontAtlas {
     }
 }
 
-#[derive(Debug, Clone)]
+/*REVIEW: Could use a hybrid glyph map
+pub struct HybridGlyphMap {
+    ascii: [Option<GlyphInfo>; 128],
+    unicode: BTreeMap<char, GlyphInfo>,
+}
+*/
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FontEntry {
     spec: FontSpec,
     metrics: FontMetrics,
-    glyphs: HashMap<char, GlyphInfo>,
+    glyphs: BTreeMap<char, GlyphInfo>,
 }
 
 impl FontEntry {
-    pub fn new(spec: FontSpec, metrics: FontMetrics, glyphs: HashMap<char, GlyphInfo>) -> Self {
+    pub fn new(spec: FontSpec, metrics: FontMetrics, glyphs: BTreeMap<char, GlyphInfo>) -> Self {
         Self {
             spec,
             metrics,
@@ -311,7 +358,7 @@ impl FontEntry {
         self.metrics
     }
 
-    pub fn glyphs(&self) -> &HashMap<char, GlyphInfo> {
+    pub fn glyphs(&self) -> &BTreeMap<char, GlyphInfo> {
         &self.glyphs
     }
 }
@@ -346,12 +393,12 @@ impl FontHandle {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FontSpec {
     name: String,
     path: PathBuf,
     charset: Charset,
-    em_size: f32,
+    em_size: EqHashf32,
 }
 
 impl FontSpec {
@@ -364,12 +411,12 @@ impl FontSpec {
             name: name.into(),
             path: path.into(),
             charset: charset.into(),
-            em_size: 48.,
+            em_size: EqHashf32::new(48.),
         }
     }
 
-    pub fn with_em_size(mut self, em_size: f32) -> Self {
-        self.em_size = em_size;
+    pub fn with_em_size(mut self, em_size: impl Into<EqHashf32>) -> Self {
+        self.em_size = em_size.into();
         self
     }
 
@@ -385,7 +432,7 @@ impl FontSpec {
         &self.charset
     }
 
-    pub fn em_size(&self) -> f32 {
+    pub fn em_size(&self) -> EqHashf32 {
         self.em_size
     }
 }
@@ -481,85 +528,85 @@ pub enum FontError {
     InvalidHandle,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FontMetrics {
     /// bake size
-    em_size: f32,
-    ascent_n: f32,
-    descent_n: f32,
-    line_gap_n: f32,
-    cap_height_n: f32,
-    x_height_n: f32,
-    underline_offset_n: f32,
-    underline_size_n: f32,
-    strikethrough_offset_n: f32,
-    strikethrough_size_n: f32,
+    em_size: EqHashf32,
+    ascent_n: EqHashf32,
+    descent_n: EqHashf32,
+    line_gap_n: EqHashf32,
+    cap_height_n: EqHashf32,
+    x_height_n: EqHashf32,
+    underline_offset_n: EqHashf32,
+    underline_size_n: EqHashf32,
+    strikethrough_offset_n: EqHashf32,
+    strikethrough_size_n: EqHashf32,
 }
 
 impl FontMetrics {
     pub fn new(
-        em_size: f32,
-        ascent_n: f32,
-        descent_n: f32,
-        line_gap_n: f32,
-        cap_height_n: f32,
-        x_height_n: f32,
-        underline_offset_n: f32,
-        underline_size_n: f32,
-        strikethrough_offset_n: f32,
-        strikethrough_size_n: f32,
+        em_size: impl Into<EqHashf32>,
+        ascent_n: impl Into<EqHashf32>,
+        descent_n: impl Into<EqHashf32>,
+        line_gap_n: impl Into<EqHashf32>,
+        cap_height_n: impl Into<EqHashf32>,
+        x_height_n: impl Into<EqHashf32>,
+        underline_offset_n: impl Into<EqHashf32>,
+        underline_size_n: impl Into<EqHashf32>,
+        strikethrough_offset_n: impl Into<EqHashf32>,
+        strikethrough_size_n: impl Into<EqHashf32>,
     ) -> Self {
         Self {
-            em_size,
-            ascent_n,
-            descent_n,
-            line_gap_n,
-            cap_height_n,
-            x_height_n,
-            underline_offset_n,
-            underline_size_n,
-            strikethrough_offset_n,
-            strikethrough_size_n,
+            em_size: em_size.into(),
+            ascent_n: ascent_n.into(),
+            descent_n: descent_n.into(),
+            line_gap_n: line_gap_n.into(),
+            cap_height_n: cap_height_n.into(),
+            x_height_n: x_height_n.into(),
+            underline_offset_n: underline_offset_n.into(),
+            underline_size_n: underline_size_n.into(),
+            strikethrough_offset_n: strikethrough_offset_n.into(),
+            strikethrough_size_n: strikethrough_size_n.into(),
         }
     }
 
-    pub fn em_size(&self) -> f32 {
+    pub fn em_size(&self) -> EqHashf32 {
         self.em_size
     }
 
-    pub fn ascent_n(&self) -> f32 {
+    pub fn ascent_n(&self) -> EqHashf32 {
         self.ascent_n
     }
 
-    pub fn descent_n(&self) -> f32 {
+    pub fn descent_n(&self) -> EqHashf32 {
         self.descent_n
     }
 
-    pub fn line_gap_n(&self) -> f32 {
+    pub fn line_gap_n(&self) -> EqHashf32 {
         self.line_gap_n
     }
 
-    pub fn cap_height_n(&self) -> f32 {
+    pub fn cap_height_n(&self) -> EqHashf32 {
         self.cap_height_n
     }
 
-    pub fn x_height_n(&self) -> f32 {
+    pub fn x_height_n(&self) -> EqHashf32 {
         self.x_height_n
     }
 
-    pub fn underline_offset_n(&self) -> f32 {
+    pub fn underline_offset_n(&self) -> EqHashf32 {
         self.underline_offset_n
     }
 
-    pub fn underline_size_n(&self) -> f32 {
+    pub fn underline_size_n(&self) -> EqHashf32 {
         self.underline_size_n
     }
 
-    pub fn strikethrough_offset_n(&self) -> f32 {
+    pub fn strikethrough_offset_n(&self) -> EqHashf32 {
         self.strikethrough_offset_n
     }
 
-    pub fn strikethrough_size_n(&self) -> f32 {
+    pub fn strikethrough_size_n(&self) -> EqHashf32 {
         self.strikethrough_size_n
     }
 }

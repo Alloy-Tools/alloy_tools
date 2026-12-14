@@ -4,10 +4,11 @@ use crate::{
         common::{FontError, FontHandle, OutlineSpec, ShapeOptions, ShapedText, TextStyle},
     },
     ui::{
+        action::WidgetAction,
         event::{EventResult, UiEvent},
         renderer::{DirtyCheck, UiCommand},
         tree::{NodeView, UiNode},
-        widget::{OnEvent, Widget, WidgetAction},
+        widget::{OnEvent, Widget},
     },
 };
 use al_math::{
@@ -291,29 +292,28 @@ impl Widget for Slider {
         }
     }
 
+    fn prime(&mut self, atlases: &AtlasState) {
+        if self.value_label_max_w.is_some() {
+            return;
+        }
+        let min_s = format!("{:.*}", self.precision, self.min.inner());
+        let max_s = format!("{:.*}", self.precision, self.max.inner());
+        let mut max_w = self.value_label.bounds().size().x;
+        if let Ok(s) = atlases.shape(&min_s, self.font, self.shape_ops) {
+            max_w = max_w.max(s.bounds().size().x);
+        }
+        if let Ok(s) = atlases.shape(&max_s, self.font, self.shape_ops) {
+            max_w = max_w.max(s.bounds().size().x);
+        }
+        self.value_label_max_w = Some(EqHashf32::new(max_w * 1.05 + 1.0));
+        self.pending_check = true;
+    }
+
     fn update(&mut self, view: NodeView, commands: &mut Vec<UiCommand>, atlases: &AtlasState) {
         commands.clear();
         let aabb = view.aabb;
         let cy = aabb.center().y;
         let (track_x0, track_w) = self.track_range(aabb);
-
-        // Reserve max width for the value label
-        if self.value_label_max_w.is_none() {
-            let min_s = format!("{:.*}", self.precision, self.min.inner());
-            let max_s = format!("{:.*}", self.precision, self.max.inner());
-            let mut max_w = self.value_label.bounds().size().x;
-
-            if let Ok(s) = atlases.shape(&min_s, self.font, self.shape_ops) {
-                max_w = max_w.max(s.bounds().size().x);
-            }
-            if let Ok(s) = atlases.shape(&max_s, self.font, self.shape_ops) {
-                max_w = max_w.max(s.bounds().size().x);
-            }
-
-            // max_w +5% + 1 px
-            self.value_label_max_w = Some(EqHashf32::new(max_w * 1.05 + 1.));
-            self.pending_check = true;
-        }
 
         // Reshape value label if the value changed since last update
         if (self.value - self.shaped_value).abs() > 1e-6 {

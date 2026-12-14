@@ -13,6 +13,8 @@ use std::sync::Arc;
 pub struct Tooltip {
     label: Arc<ShapedText>,
     label_cache: Arc<ShapedText>,
+    corner_radii: Vec4,
+    corner_radii_cache: Vec4,
     bg_color: Vec4,
     text_color: Vec4,
     padding: Vec2,
@@ -22,11 +24,14 @@ pub struct Tooltip {
 }
 
 impl Tooltip {
-    pub fn new(label: impl Into<Arc<ShapedText>>) -> Self {
+    pub fn new(label: impl Into<Arc<ShapedText>>, corner_radii: impl Into<Vec4>) -> Self {
         let label = label.into();
+        let corner_radii = corner_radii.into();
         Self {
             label_cache: Arc::clone(&label),
             label,
+            corner_radii: corner_radii,
+            corner_radii_cache: corner_radii,
             bg_color: Vec4::new(0.05, 0.05, 0.08, 0.95),
             text_color: Vec4::ONE,
             padding: Vec2::new(8.0, 4.0),
@@ -40,6 +45,14 @@ impl Tooltip {
         let label = label.into();
         if !Arc::ptr_eq(&label, &self.label) {
             self.label = label;
+            self.pending_check = true;
+        }
+    }
+
+    pub fn set_corner_radii(&mut self, corner_radii: impl Into<Vec4>) {
+        let corner_radii = corner_radii.into();
+        if corner_radii != self.corner_radii {
+            self.corner_radii = corner_radii;
             self.pending_check = true;
         }
     }
@@ -74,6 +87,10 @@ impl Widget for Tooltip {
             self.label_cache = Arc::clone(&self.label);
             check.mark_layout_dirty();
         }
+        if self.corner_radii != self.corner_radii_cache {
+            self.corner_radii_cache = self.corner_radii;
+            check.mark_paint_dirty();
+        }
         if self.visible != self.visible_cache {
             self.visible_cache = self.visible;
             check.mark_paint_dirty();
@@ -100,11 +117,12 @@ impl Widget for Tooltip {
             return;
         }
 
-        commands.push(UiCommand::Quad {
-            aabb: view.aabb,
-            color: self.bg_color,
-            clip: view.clip,
-        });
+        commands.push(UiCommand::rect(
+            view.aabb,
+            self.bg_color,
+            self.corner_radii,
+            view.clip,
+        ));
 
         commands.push(UiCommand::Text {
             shaped: Arc::clone(&self.label),

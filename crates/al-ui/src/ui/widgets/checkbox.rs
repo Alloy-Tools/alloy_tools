@@ -33,6 +33,8 @@ pub struct Checkbox {
     checked_color_cache: Vec4,
     label_color: Vec4,
     label_color_cache: Vec4,
+    corner_radii: Vec4,
+    corner_radii_cache: Vec4,
 }
 
 impl Checkbox {
@@ -43,15 +45,17 @@ impl Checkbox {
         label_color: impl Into<Vec4>,
         box_color: impl Into<Vec4>,
         checked_color: impl Into<Vec4>,
+        corner_radii: impl Into<Vec4>,
         checked: bool,
         focus_on_click: bool,
     ) -> Self {
         let label = label.into();
         let box_size = box_size.into();
         let gap = gap.into();
+        let label_color = label_color.into();
         let box_color = box_color.into();
         let checked_color = checked_color.into();
-        let label_color = label_color.into();
+        let corner_radii = corner_radii.into();
         Self {
             label_cache: Arc::clone(&label),
             label,
@@ -71,6 +75,8 @@ impl Checkbox {
             checked_color_cache: checked_color,
             label_color,
             label_color_cache: label_color,
+            corner_radii,
+            corner_radii_cache: corner_radii,
         }
     }
 
@@ -134,6 +140,14 @@ impl Checkbox {
             self.pending_check = true;
         }
     }
+
+    pub fn set_corner_radii(&mut self, corner_radii: impl Into<Vec4>) {
+        let corner_radii = corner_radii.into();
+        if corner_radii != self.corner_radii {
+            self.corner_radii = corner_radii;
+            self.pending_check = true;
+        }
+    }
 }
 
 impl Widget for Checkbox {
@@ -149,11 +163,14 @@ impl Widget for Checkbox {
         }
         if self.checked != self.checked_cache {
             self.checked_cache = self.checked;
-            //TODO: Should this be layout?
             check.mark_paint_dirty();
         }
         if self.hovered != self.hovered_cache {
             self.hovered_cache = self.hovered;
+            check.mark_paint_dirty();
+        }
+        if self.corner_radii != self.corner_radii_cache {
+            self.corner_radii_cache = self.corner_radii;
             check.mark_paint_dirty();
         }
         check
@@ -196,7 +213,7 @@ impl Widget for Checkbox {
                     OnEvent::new(
                         result,
                         true,
-                        Some(crate::ui::widget::WidgetAction::BoolChanged(new_checked)),
+                        Some(crate::ui::action::WidgetAction::BoolChanged(new_checked)),
                     )
                 } else {
                     OnEvent::new(EventResult::Ignored, false, None)
@@ -223,21 +240,23 @@ impl Widget for Checkbox {
         } else {
             self.box_color
         };
-        commands.push(UiCommand::Quad {
-            aabb: box_aabb,
-            color: box_color,
-            clip: view.clip,
-        });
+        commands.push(UiCommand::rect(
+            box_aabb,
+            box_color,
+            self.corner_radii,
+            view.clip,
+        ));
 
         if self.checked {
             let inset = box_size * 0.2;
             let check_min = box_min + Vec2::from(inset);
             let check_max = box_min + Vec2::from(box_size - inset);
-            commands.push(UiCommand::Quad {
-                aabb: Aabb2d::new(check_min, check_max),
-                color: self.checked_color,
-                clip: view.clip,
-            });
+            commands.push(UiCommand::rect(
+                Aabb2d::new(check_min, check_max),
+                self.checked_color,
+                self.corner_radii,
+                view.clip,
+            ));
         }
 
         let label_bounds = self.label.bounds();

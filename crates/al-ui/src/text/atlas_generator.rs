@@ -14,7 +14,7 @@ use klyff_msdf::{
     },
     GpuAtlasRegion, MsdfGenerator, MtsdfGpuWriter, SkrifaOutlineProvider,
 };
-use std::{collections::HashMap, path::Path};
+use std::{collections::BTreeMap, path::Path};
 
 /// A simple first-fit packer for the atlas.
 pub struct SimplePacker {
@@ -124,7 +124,7 @@ pub fn build_atlas(
         }
         let path = spec.path();
         let name = spec.name().to_owned();
-        let em_size = spec.em_size();
+        let em_size = spec.em_size().inner();
         if names.contains(&name) {
             return Err(FontError::DuplicateName(name));
         }
@@ -162,7 +162,7 @@ pub fn build_atlas(
             glyph_data.push((ch, glyph_id, advance, bbox));
         }
 
-        let mut glyphs = HashMap::new();
+        let mut glyphs = BTreeMap::new();
         // Read outlines and build regions
         for (codepoint, glyph_id, advance, bbox) in glyph_data {
             let outline =
@@ -172,13 +172,7 @@ pub fn build_atlas(
                         // Empty-outline glyph
                         glyphs.insert(
                             codepoint,
-                            GlyphInfo {
-                                uv_min: [0.0, 0.0],
-                                uv_max: [0.0, 0.0],
-                                quad_size: [0.0, 0.0],
-                                bearing: [0.0, 0.0],
-                                advance,
-                            },
+                            GlyphInfo::new([0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], advance),
                         );
                         continue;
                     }
@@ -213,16 +207,16 @@ pub fn build_atlas(
 
             glyphs.insert(
                 codepoint,
-                GlyphInfo {
-                    uv_min: [x as f32 / atlas_size as f32, y as f32 / atlas_size as f32],
-                    uv_max: [
+                GlyphInfo::new(
+                    [x as f32 / atlas_size as f32, y as f32 / atlas_size as f32],
+                    [
                         (x + cell_w) as f32 / atlas_size as f32,
                         (y + cell_h) as f32 / atlas_size as f32,
                     ],
-                    quad_size: [cell_w as f32, cell_h as f32],
-                    bearing: [bbox.x_min - padding as f32, -bbox.y_max - padding as f32],
+                    [cell_w as f32, cell_h as f32],
+                    [bbox.x_min - padding as f32, -bbox.y_max - padding as f32],
                     advance,
-                },
+                ),
             );
         }
         if atlas_full {

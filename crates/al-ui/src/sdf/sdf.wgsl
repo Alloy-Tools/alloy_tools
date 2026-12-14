@@ -10,9 +10,8 @@ var<storage, read> sdf: SdfData;
 struct VsOut {
     @builtin(position) clip: vec4<f32>,
     @location(0) world: vec2<f32>,
-    @location(1) color: vec4<f32>,
     @interpolate(flat)
-    @location(2) prim_idx: u32,
+    @location(1) prim_idx: u32,
 }
 
 @vertex
@@ -37,7 +36,6 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VsOut
     var out: VsOut;
     out.clip = vec4<f32>(ndc_x, ndc_y, 0., 1.);
     out.world = world;
-    out.color = sdf_color(prim);
     out.prim_idx = ii;
     return out;
 }
@@ -46,21 +44,23 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VsOut
 fn fs(in: VsOut) -> @location(0) vec4<f32> {
     let prim = sdf.prims[in.prim_idx];
     let d = eval_sdf(in.world, prim);
+    let fill_col = sdf_color(prim);
+    let stroke_col = sdf_stroke_color(prim);
 
     let aa = max(fwidth(d), 1e-5);
     let stroke_w = aa * 3.5;
     let saa = smoothstep(-aa, aa, d);
-    let fill = 1. - saa;
     let stroke = saa * (1. - smoothstep(stroke_w - aa, stroke_w + aa, d));
-    let alpha = fill + stroke;
+
+    let fill_a = (1. - saa) * fill_col.a;
+    let stroke_a = stroke * stroke_col.a;
+    let alpha = fill_a + stroke_a;
     if alpha <= 0. {
         discard;
     }
-    let stroke_color = sdf_stroke_color(prim).rgb;
-    let color = sdf_color(prim);
-    let col = mix(color.rgb, stroke_color, stroke / max(alpha, 1e-5));
+    let col = (fill_col.rgb * fill_a + stroke_col.rgb * stroke_a) / alpha;
 
-    return vec4<f32>(col, color.a * alpha);
+    return vec4<f32>(col, alpha);
 }
 
 // ----- Meta Start -----

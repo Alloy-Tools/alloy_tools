@@ -9,6 +9,7 @@ use super::{
 };
 use crate::common::Align;
 
+#[derive(Debug, PartialEq, Eq, Hash)]
 pub struct AtlasState {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -189,7 +190,9 @@ impl AtlasState {
                 cursor_stops.push((cursor_x + align_dx).into());
                 continue;
             };
-            let advance_ndc = (info.advance / em_size) * scale;
+            let advance_ndc = (info.advance() / em_size) * scale;
+            let quad_size = info.quad_size();
+            let bearing = info.bearing();
 
             if cursor_x + advance_ndc > mw && cursor_x > 0. {
                 cursor_x = 0.;
@@ -198,11 +201,11 @@ impl AtlasState {
             }
             cursor_stops.push((cursor_x + align_dx).into());
 
-            if info.quad_size[0] > 0. && info.quad_size[1] > 0. {
-                let bx = (info.bearing[0] / em_size) * scale;
-                let by = (info.bearing[1] / em_size) * scale;
-                let qw = (info.quad_size[0] / em_size) * scale;
-                let qh = (info.quad_size[1] / em_size) * scale;
+            if quad_size[0] > 0. && quad_size[1] > 0. {
+                let bx = (bearing[0] / em_size) * scale;
+                let by = (bearing[1] / em_size) * scale;
+                let qw = (quad_size[0] / em_size) * scale;
+                let qh = (quad_size[1] / em_size) * scale;
 
                 let min_x = cursor_x + bx;
                 let min_y = cursor_y + by + baseline_offset;
@@ -210,8 +213,8 @@ impl AtlasState {
                 quads.push(TextQuad::new(
                     [min_x + align_dx, min_y],
                     [min_x + align_dx + qw, min_y + qh],
-                    info.uv_min,
-                    info.uv_max,
+                    info.uv_min(),
+                    info.uv_max(),
                     [1.; 4],
                     em_size,
                     cursor_y + baseline_offset,
@@ -295,7 +298,7 @@ impl AtlasState {
                     continue;
                 }
                 if let Some(info) = glyphs.get(&ch) {
-                    word_w += (info.advance / em_size) * scale;
+                    word_w += (info.advance() / em_size) * scale;
                 }
             }
 
@@ -314,13 +317,15 @@ impl AtlasState {
                 let Some(info) = glyphs.get(&ch) else {
                     continue;
                 };
-                let advance_ndc = (info.advance / em_size) * scale;
+                let advance_ndc = (info.advance() / em_size) * scale;
+                let quad_size = info.quad_size();
+                let bearing = info.bearing();
 
-                if info.quad_size[0] > 0. && info.quad_size[1] > 0. {
-                    let bx = (info.bearing[0] / em_size) * scale;
-                    let by = (info.bearing[1] / em_size) * scale;
-                    let qw = (info.quad_size[0] / em_size) * scale;
-                    let qh = (info.quad_size[1] / em_size) * scale;
+                if quad_size[0] > 0. && quad_size[1] > 0. {
+                    let bx = (bearing[0] / em_size) * scale;
+                    let by = (bearing[1] / em_size) * scale;
+                    let qw = (quad_size[0] / em_size) * scale;
+                    let qh = (quad_size[1] / em_size) * scale;
 
                     let min_x = cursor_x + bx;
                     let min_y = cursor_y + by + baseline_offset;
@@ -328,8 +333,8 @@ impl AtlasState {
                     let q = TextQuad::new(
                         [min_x + align_dx, min_y],
                         [min_x + align_dx + qw, min_y + qh],
-                        info.uv_min,
-                        info.uv_max,
+                        info.uv_min(),
+                        info.uv_max(),
                         [1.; 4],
                         em_size,
                         cursor_y + baseline_offset,
