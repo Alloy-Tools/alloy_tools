@@ -6,7 +6,7 @@ use crate::{
     ui::{
         action::WidgetAction,
         event::{EventResult, UiEvent},
-        layout::{Constraint, Justify, LayoutKind, LayoutParams},
+        layout::{Constraint, Justify, LayoutDir, LayoutKind, LayoutParams},
         renderer::UiCommand,
         widget::WidgetBox,
         widgets::Tooltip,
@@ -216,7 +216,7 @@ impl UiTree {
 
     pub fn set_system_tooltip(&mut self, id: NodeId) -> Result<(), UiError> {
         self.system_tooltip = Some(id);
-        self.set_layer(id, 100)?;
+        self.set_layer(id, Some(100))?;
         Ok(())
     }
 
@@ -309,10 +309,10 @@ impl UiTree {
         if !self.contains_node(child) {
             Err(UiError::MissingNode(child))?
         }
-        self.node_mut(parent)
-            .ok_or(UiError::MissingNode(parent))?
-            .children
-            .push(child);
+        let node = self.node_mut(parent).ok_or(UiError::MissingNode(parent))?;
+        if !node.children.contains(&child) {
+            node.children.push(child);
+        }
         self.nodes[child.id()].parent = Some(parent);
         self.mark_layout_dirty(parent)
     }
@@ -329,10 +329,38 @@ impl UiTree {
                 .map(|pos| arr.swap_remove(pos));
         }
         self.nodes[child.id()].parent = None;
+        if let Some(f) = self.focused {
+            if self.is_descendant_or_self(f, child) {
+                self.focused = None;
+                self.focus_visible = false;
+            }
+        }
+        if let Some(c) = self.capture {
+            if self.is_descendant_or_self(c, child) {
+                self.capture = None;
+            }
+        }
+        if let Some(h) = self.hovered {
+            if self.is_descendant_or_self(h, child) {
+                self.hovered = None;
+                self.hover_elapsed = EqHashf32::ZERO;
+            }
+        }
         self.mark_layout_dirty(parent)
     }
 
-    pub fn set_layer(&mut self, id: NodeId, layer: i32) -> Result<(), UiError> {
+    fn is_descendant_or_self(&self, id: NodeId, ancestor: NodeId) -> bool {
+        let mut cur = Some(id);
+        while let Some(n) = cur {
+            if n == ancestor {
+                return true;
+            }
+            cur = self.node(n).and_then(|node| node.parent);
+        }
+        false
+    }
+
+    pub fn set_layer(&mut self, id: NodeId, layer: Option<i32>) -> Result<(), UiError> {
         let node = self.node_mut(id).ok_or(UiError::MissingNode(id))?;
         if node.layer != layer {
             node.layer = layer;
@@ -505,25 +533,43 @@ impl UiTree {
             return Ok(self.nodes[key].preferred_size);
         }
 
-        let size = if self.nodes[key].children.is_empty() {
-            if let Some(widget) = &self.nodes[key].widget {
-                let max = match constraint {
-                    Constraint::Loose => Vec2::INF,
-                    Constraint::Tight(s) => s,
-                };
-                widget.preferred_size(&self.nodes[key], max)
-            } else {
-                match constraint {
-                    Constraint::Loose => Vec2::ZERO,
-                    Constraint::Tight(s) => s,
+        let size = match self.nodes[key].layout_kind {
+            LayoutKind::Manual(fixed) => fixed,
+            LayoutKind::Absolute => {
+                let curr = self.nodes[key].aabb.size();
+                if !self.nodes[key].children.is_empty() && curr.x > 0. && curr.y > 0. {
+                    match self.nodes[key].layout_params.dir() {
+                        LayoutDir::Row => {
+                            let _ = self.layout_row(id, Constraint::Tight(curr));
+                        }
+                        LayoutDir::Column => {
+                            let _ = self.layout_column(id, Constraint::Tight(curr));
+                        }
+                    }
                 }
+                curr
             }
-        } else {
-            match self.nodes[key].layout_kind {
-                LayoutKind::Row => self.layout_row(id, constraint)?,
-                LayoutKind::Column => self.layout_column(id, constraint)?,
-                LayoutKind::Manual(fixed_size) => fixed_size,
-                LayoutKind::Absolute => self.nodes[key].aabb.size(),
+            _ => {
+                if self.nodes[key].children.is_empty() {
+                    if let Some(widget) = &self.nodes[key].widget {
+                        let max = match constraint {
+                            Constraint::Loose => Vec2::INF,
+                            Constraint::Tight(s) => s,
+                        };
+                        widget.preferred_size(&self.nodes[key], max)
+                    } else {
+                        match constraint {
+                            Constraint::Loose => Vec2::ZERO,
+                            Constraint::Tight(s) => s,
+                        }
+                    }
+                } else {
+                    match self.nodes[key].layout_kind {
+                        LayoutKind::Row => self.layout_row(id, constraint)?,
+                        LayoutKind::Column => self.layout_column(id, constraint)?,
+                        _ => unreachable!()
+                    }
+                }
             }
         };
 
@@ -533,6 +579,27 @@ impl UiTree {
 
         self.nodes[key].aabb.set_size(size);
         self.nodes[key].layout_dirty = false;
+        Ok(size)
+    }
+
+    pub fn measure_preferred(&mut self, id: NodeId) -> Result<Vec2, UiError> {
+        if !self.contains_node(id) {
+            Err(UiError::MissingNode(id))?
+        }
+        let key = id.id();
+        let size = if self.nodes[key].children.is_empty() {
+            self.nodes[key]
+                .widget
+                .as_ref()
+                .map(|w| w.preferred_size(&self.nodes[key], Vec2::INF))
+                .unwrap_or(Vec2::ZERO)
+        } else {
+            match self.nodes[key].layout_params.dir() {
+                LayoutDir::Column => self.layout_column(id, Constraint::Loose)?,
+                LayoutDir::Row => self.layout_row(id, Constraint::Loose)?,
+            }
+        };
+        self.nodes[key].aabb.set_size(size);
         Ok(size)
     }
 
@@ -581,6 +648,10 @@ impl UiTree {
                 if !self.is_absolute(c) {
                     self.layout_node(c, Constraint::Loose)
                 } else {
+                    let curr = self.node(c).map(|n| n.aabb().size()).unwrap_or(Vec2::ZERO);
+                    if curr.x > 0. && curr.y > 0. {
+                        let _ = self.layout_node(c, Constraint::Tight(curr));
+                    }
                     Ok(Vec2::ZERO)
                 }
             })
@@ -837,33 +908,26 @@ impl UiTree {
         Ok(())
     }
 
-    pub fn collect_commands(
-        &self,
-        layered: &mut Vec<(i32, UiCommand)>,
-        out: &mut Vec<UiCommand>,
-    ) -> Result<(), UiError> {
-        layered.clear();
-        self.collect_commands_node(self.root, layered)?;
-        layered.sort_by_key(|(l, _)| *l);
+    pub fn collect_commands(&self, out: &mut Vec<(i32, UiCommand)>) -> Result<(), UiError> {
         out.clear();
-        out.reserve(layered.len());
-        for (_, cmd) in layered.drain(..) {
-            out.push(cmd);
-        }
+        self.collect_commands_node(self.root, 0, out)?;
+        out.sort_by_key(|(l, _)| *l);
         Ok(())
     }
 
     fn collect_commands_node(
         &self,
         id: NodeId,
+        parent_layer: i32,
         out: &mut Vec<(i32, UiCommand)>,
     ) -> Result<(), UiError> {
         let node = self.node(id).ok_or(UiError::MissingNode(id))?;
+        let effective = node.layer.unwrap_or(parent_layer);
         for cmd in &node.own_commands {
-            out.push((node.layer, cmd.clone()));
+            out.push((effective, cmd.clone()));
         }
         for &c in &node.children {
-            self.collect_commands_node(c, out)?;
+            self.collect_commands_node(c, effective, out)?;
         }
         Ok(())
     }
@@ -1050,7 +1114,7 @@ pub struct UiNode {
     layout_dirty: bool,
     layout_params: LayoutParams,
     layout_kind: LayoutKind,
-    layer: i32,
+    layer: Option<i32>,
 
     // Paint
     own_commands: Vec<UiCommand>,
@@ -1081,7 +1145,7 @@ impl UiNode {
             layout_dirty: true,
             layout_params,
             layout_kind,
-            layer: 0,
+            layer: None,
             own_commands: Vec::new(),
             paint_dirty: true,
             interactive: false,
@@ -1090,19 +1154,63 @@ impl UiNode {
         }
     }
 
+    pub fn parent(&self) -> Option<NodeId> {
+        self.parent
+    }
+
+    pub fn children(&self) -> &[NodeId] {
+        &self.children
+    }
+
+    pub fn widget(&self) -> Option<&dyn WidgetBox> {
+        self.widget.as_ref().map(AsRef::as_ref)
+    }
+
     pub fn aabb(&self) -> Aabb2d {
         self.aabb
     }
 
-    pub fn clip(&self) -> Option<Aabb2d> {
-        self.clip
+    pub fn preferred_size(&self) -> Vec2 {
+        self.preferred_size
+    }
+
+    pub fn check_pending(&self) -> bool {
+        self.check_pending
+    }
+
+    pub fn layout_dirty(&self) -> bool {
+        self.layout_dirty
+    }
+
+    pub fn layout_params(&self) -> LayoutParams {
+        self.layout_params
+    }
+
+    pub fn layout_kind(&self) -> LayoutKind {
+        self.layout_kind
+    }
+
+    pub fn layer(&self) -> Option<i32> {
+        self.layer
     }
 
     pub fn own_commands_mut(&mut self) -> &mut Vec<UiCommand> {
         &mut self.own_commands
     }
 
-    pub fn widget(&self) -> Option<&dyn WidgetBox> {
-        self.widget.as_ref().map(AsRef::as_ref)
+    pub fn paint_dirty(&self) -> bool {
+        self.paint_dirty
+    }
+
+    pub fn interactive(&self) -> bool {
+        self.interactive
+    }
+
+    pub fn clip(&self) -> Option<Aabb2d> {
+        self.clip
+    }
+
+    pub fn tooltip_label(&self) -> Option<&Arc<ShapedText>> {
+        self.tooltip_label.as_ref()
     }
 }

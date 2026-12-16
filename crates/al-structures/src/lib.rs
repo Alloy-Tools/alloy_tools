@@ -30,3 +30,6 @@ pub mod collections;
 
 #[cfg(any(feature = "serde_utils", doc))]
 pub mod serde_utils;
+
+#[cfg(any(feature = "app", doc))]
+pub mod app;

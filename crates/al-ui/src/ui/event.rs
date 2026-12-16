@@ -1,4 +1,5 @@
 use al_math::{aabb::Aabb2d, vec::Vec2};
+use al_structures::app::input::InputEvent;
 use winit::{
     dpi::PhysicalPosition,
     event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
@@ -143,6 +144,57 @@ impl UiEvent {
                     None
                 }
             }
+            _ => None,
+        }
+    }
+
+    //TODO: No TextInput event
+    pub fn from_input_event(ev: &InputEvent) -> Option<Self> {
+        match ev {
+            //TODO: Add `Focused(bool)` arm to `UiEvent`
+            InputEvent::Focused(_) => None,
+            InputEvent::CursorEntered => Some(UiEvent::CursorEntered),
+            InputEvent::CursorLeft => Some(UiEvent::CursorLeft),
+            InputEvent::CursorMoved { pos } => Some(UiEvent::CursorMoved { pos: *pos }),
+            InputEvent::PointerDown { button, pos } => Some(UiEvent::PointerDown {
+                button: button.id() as u8,
+                pos: *pos,
+            }),
+            InputEvent::PointerUp { button, pos } => Some(UiEvent::PointerUp {
+                button: button.id() as u8,
+                pos: *pos,
+            }),
+            InputEvent::Scroll { delta, pos } => Some(UiEvent::Scroll {
+                delta: *delta,
+                pos: *pos,
+            }),
+            InputEvent::KeyDown {
+                key, mods, text, ..
+            } => {
+                if let Some(ch) = text {
+                    if !ch.is_control() {
+                        return Some(UiEvent::TextInput { ch: *ch });
+                    }
+                }
+                Some(UiEvent::KeyDown {
+                    key: *key,
+                    mods: Mods {
+                        shift: mods.shift,
+                        ctrl: mods.ctrl,
+                        alt: mods.alt,
+                        meta: mods.meta,
+                    },
+                })
+            }
+            InputEvent::KeyUp { key, mods } => Some(UiEvent::KeyUp {
+                key: *key,
+                mods: Mods {
+                    shift: mods.shift,
+                    ctrl: mods.ctrl,
+                    alt: mods.alt,
+                    meta: mods.meta,
+                },
+            }),
             _ => None,
         }
     }

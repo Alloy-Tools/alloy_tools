@@ -104,7 +104,9 @@ pub fn clip_of(command: &UiCommand) -> Option<Aabb2d> {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, bytemuck::Pod, bytemuck::Zeroable,
+)]
 pub struct QuadInstance {
     min: Vec2,
     max: Vec2,
@@ -121,6 +123,8 @@ impl QuadInstance {
     }
 }
 
+//TODO: Remove after `anim-tool` refactor
+#[deprecated = "Use UiLogic + TextRenderer + IconBatcher"]
 pub struct UiBatcher {
     quads: Vec<QuadInstance>,
     quad_runs: Vec<Range<u32>>,
@@ -137,6 +141,7 @@ pub struct UiBatcher {
     runs: Vec<(Option<Aabb2d>, Range<usize>)>,
 }
 
+#[allow(deprecated)]
 impl UiBatcher {
     pub fn new(
         device: &wgpu::Device,
@@ -312,16 +317,19 @@ impl UiBatcher {
     }
 }
 
+//TODO: Remove after `anim-tool` refactor
+#[deprecated = "Use UiLogic + TextRenderer + IconBatcher"]
 pub struct UiRenderer {
     queue: wgpu::Queue,
     viewport: Aabb2d,
     tree: UiTree,
     pending_events: Vec<UiEvent>,
-    layers: Vec<(i32, UiCommand)>,
-    commands: Vec<UiCommand>,
+    commands: Vec<(i32, UiCommand)>,
+    #[allow(deprecated)]
     batcher: UiBatcher,
 }
 
+#[allow(deprecated)]
 impl UiRenderer {
     pub fn new(
         device: &wgpu::Device,
@@ -337,7 +345,6 @@ impl UiRenderer {
             tree: UiTree::new(viewport),
             viewport,
             pending_events: Vec::new(),
-            layers: Vec::new(),
             commands: Vec::new(),
             batcher: UiBatcher::new(
                 device,
@@ -425,10 +432,17 @@ impl UiRenderer {
         self.tree.run_layout(self.viewport)?;
         self.tree.propagate_clip(None)?;
         self.tree.run_paint(&self.batcher.atlases)?;
-        self.tree
-            .collect_commands(&mut self.layers, &mut self.commands)?;
-        self.batcher
-            .render(&self.commands, &self.queue, view, encoder);
+        self.tree.collect_commands(&mut self.commands)?;
+        self.batcher.render(
+            &self
+                .commands
+                .iter()
+                .map(|(_, c)| c.clone())
+                .collect::<Vec<_>>(),
+            &self.queue,
+            view,
+            encoder,
+        );
         Ok(())
     }
 
@@ -444,5 +458,143 @@ impl UiRenderer {
 
     pub fn push_event(&mut self, ev: UiEvent) {
         self.pending_events.push(ev);
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct IconBatcher {
+    quads: Vec<QuadInstance>,
+    quad_runs: Vec<Range<u32>>,
+    sdfs: Vec<Sdf2dPrim>,
+    sdf_runs: Vec<Range<u32>>,
+    quad_renderer: QuadRenderer,
+    sdf_renderer: SdfRenderer,
+    runs: Vec<(Option<Aabb2d>, Range<usize>)>,
+}
+
+impl IconBatcher {
+    pub fn new(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        quad_capacity: usize,
+        sdf_capacity: usize,
+        globals: &wgpu::Buffer,
+    ) -> Self {
+        Self {
+            quads: Vec::new(),
+            quad_runs: Vec::new(),
+            sdfs: Vec::new(),
+            sdf_runs: Vec::new(),
+            quad_renderer: QuadRenderer::new(device, format, quad_capacity, globals),
+            sdf_renderer: SdfRenderer::new(device, format, sdf_capacity, globals),
+            runs: Vec::new(),
+        }
+    }
+
+    pub fn render(
+        &mut self,
+        commands: &[(i32, UiCommand)],
+        text_renderer: &mut TextRenderer,
+        atlases: &AtlasState,
+        queue: &wgpu::Queue,
+        view: &wgpu::TextureView,
+        encoder: &mut wgpu::CommandEncoder,
+        view_size: Vec2,
+        scale_factor: f32,
+    ) -> Result<(), UiError> {
+        if commands.is_empty() {
+            return Ok(());
+        }
+        self.clear();
+
+        let mut start = 0;
+        for i in 1..=commands.len() {
+            let a = commands.get(i).map(|(l, c)| (*l, clip_of(c)));
+            let b = commands.get(start).map(|(l, c)| (*l, clip_of(c)));
+            if i == commands.len() || a != b {
+                self.runs.push((clip_of(&commands[start].1), start..i));
+                start = i;
+            }
+        }
+
+        let mut text_quads = Vec::new();
+        let mut text_quad_count = 0;
+        let mut text_runs = Vec::new();
+        for (_, range) in &self.runs {
+            let q0 = self.quads.len() as u32;
+            let s0 = self.sdfs.len() as u32;
+            let t0 = text_quad_count;
+            for (_, cmd) in &commands[range.clone()] {
+                match cmd {
+                    UiCommand::Quad { aabb, color, .. } => {
+                        self.quads.push(QuadInstance::from_rect(*aabb, *color));
+                    }
+                    UiCommand::Sdf { prim, .. } => self.sdfs.push(*prim),
+                    UiCommand::Text {
+                        shaped,
+                        position,
+                        style,
+                        ..
+                    } => {
+                        text_quads.push((Arc::clone(shaped), *position, *style));
+                        text_quad_count += shaped.quads().len() as u32;
+                    }
+                }
+            }
+            self.quad_runs.push(q0..self.quads.len() as u32);
+            self.sdf_runs.push(s0..self.sdfs.len() as u32);
+            text_runs.push(t0..text_quad_count);
+        }
+
+        self.quad_renderer.prepare(queue, &self.quads);
+        self.sdf_renderer.prepare(queue, &self.sdfs);
+        text_renderer.prepare(queue, &text_quads)?;
+
+        // Single pass, scissor + draws
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("UI Pass"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        let phys_w = (view_size.x.max(1.) * scale_factor) as u32;
+        let phys_h = (view_size.y.max(1.) * scale_factor) as u32;
+        for (i, (clip, _)) in self.runs.iter().enumerate() {
+            if let Some(c) = clip {
+                let size = c.size();
+                pass.set_scissor_rect(
+                    (c.min.x.max(0.) * scale_factor) as u32,
+                    (c.min.y.max(0.) * scale_factor) as u32,
+                    (size.x.max(0.) * scale_factor) as u32,
+                    (size.y.max(0.) * scale_factor) as u32,
+                );
+            } else {
+                pass.set_scissor_rect(0, 0, phys_w, phys_h);
+            }
+            self.quad_renderer
+                .draw_range(&mut pass, self.quad_runs[i].clone());
+            self.sdf_renderer
+                .draw_range(&mut pass, self.sdf_runs[i].clone());
+            text_renderer.draw_range(&mut pass, atlases, text_runs[i].clone())?;
+        }
+        Ok(())
+    }
+
+    fn clear(&mut self) {
+        self.quads.clear();
+        self.quad_runs.clear();
+        self.sdfs.clear();
+        self.sdf_runs.clear();
+        self.runs.clear();
     }
 }

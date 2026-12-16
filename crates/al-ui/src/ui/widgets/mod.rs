@@ -8,6 +8,7 @@ mod scroll;
 mod slider;
 mod text_input;
 mod tooltip;
+mod spacer;
 
 pub use button::Button;
 pub use checkbox::Checkbox;
@@ -19,3 +20,4 @@ pub use scroll::Scroll;
 pub use slider::Slider;
 pub use text_input::TextInput;
 pub use tooltip::Tooltip;
+pub use spacer::Spacer;
