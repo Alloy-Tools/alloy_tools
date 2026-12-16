@@ -153,13 +153,17 @@ name = "al-structures"
 version = "0.1.0"
 dependencies = [
  "al-derive",
+ "al-math",
  "arc-swap",
  "bitcode",
  "erased-serde",
  "paste",
+ "pollster",
  "serde",
  "serde_json",
  "tynm",
+ "wgpu",
+ "winit",
 ]
 
 [[package]]

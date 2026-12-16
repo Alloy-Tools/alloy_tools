@@ -10,6 +10,7 @@ al-math = { path = "../al-math", features = ["sdf", "gpu"] }
 al-structures = { path = "../al-structures", features = [
     "collections",
     "traits",
+    "app",
 ] }
 bytemuck = { version = "1.25.2", features = ["derive"] }
 winit = "0.30.5"
