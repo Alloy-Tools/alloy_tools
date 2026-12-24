@@ -4,6 +4,7 @@ use std::{
     task::{Context, Poll},
 };
 
+#[derive(Debug)]
 pub struct Sink<T, F> {
     f: F,
     _p: PhantomData<fn(T)>,
@@ -43,6 +44,7 @@ impl<T: TransportItemRequirements, F: FnMut(T) + Send + 'static> Transport<T> fo
 }
 
 // ----- Fallible Sink -----
+#[derive(Debug)]
 pub struct FallibleSink<T, F> {
     f: F,
     _p: PhantomData<fn(T)>,
@@ -83,6 +85,7 @@ impl<T: TransportItemRequirements, F: FnMut(T) -> Result<(), Backpressure> + Sen
 }
 
 // ----- Stateful Sink -----
+#[derive(Debug)]
 pub struct StatefulSink<T, S, F> {
     state: S,
     f: F,
@@ -139,6 +142,7 @@ impl<
 }
 
 // ----- Fallible Stateful Sink -----
+#[derive(Debug)]
 pub struct FallibleStatefulSink<T, S, F> {
     state: S,
     f: F,

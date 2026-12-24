@@ -20,7 +20,7 @@ pub fn log_on_error(error: &dyn std::error::Error) -> ControlFlow {
 /// A handle that can be used to stop a splice operation.
 /// Call `stop()` to signal the splice to exit its loop.
 /// Await `stopped()` to pause until `stop()` is called.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct SpliceHandle {
     token: CancellationToken,
 }
@@ -84,10 +84,7 @@ pub fn splice_async<
     spawner(Box::pin(async move {
         loop {
             // Race stop signal vs next item
-            let race = Race::new(
-                Box::pin(handle_clone.stopped()),
-                Box::pin(source.recv()),
-            );
+            let race = Race::new(Box::pin(handle_clone.stopped()), Box::pin(source.recv()));
 
             match race.await {
                 // stop signal recived

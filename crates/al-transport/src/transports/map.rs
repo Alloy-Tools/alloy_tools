@@ -45,6 +45,7 @@ use std::{collections::VecDeque, task::Waker};
 
 use crate::{Transport, TransportItemRequirements};
 
+#[derive(Debug)]
 pub struct Map<T, F> {
     f: F,
     queue: VecDeque<T>,

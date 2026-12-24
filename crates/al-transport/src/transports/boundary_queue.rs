@@ -78,11 +78,13 @@ impl std::fmt::Display for BoundaryQueueError {
 
 impl std::error::Error for BoundaryQueueError {}
 
+#[derive(Debug)]
 pub struct BoundaryQueue<T> {
     inner: Mutex<Inner<T>>,
     condvar: Arc<Condvar>,
 }
 
+#[derive(Debug)]
 struct Inner<T> {
     queue: VecDeque<T>,
     async_waker: Option<Waker>,

@@ -138,7 +138,14 @@ impl UiState {
         let text_id = renderer.create_node(
             LayoutKind::Row,
             LayoutParams::default().with_clip_to_self(true),
-            Some(TextInput::new(text_shape, font, text_shape_ops, 120., 10.)),
+            Some(TextInput::new(
+                text_shape,
+                None,
+                font,
+                text_shape_ops,
+                120.,
+                10.,
+            )),
             Some(text_tooltip),
         );
         let checkbox_id = renderer.create_node(

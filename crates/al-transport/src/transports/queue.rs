@@ -31,6 +31,7 @@
 use crate::{Transport, TransportItemRequirements};
 use std::{collections::VecDeque, task::Waker};
 
+#[derive(Debug)]
 pub struct Queue<T> {
     queue: VecDeque<T>,
     waker: Option<Waker>,

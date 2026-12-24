@@ -42,6 +42,7 @@ use std::{collections::VecDeque, task::Waker};
 
 use crate::{Transport, TransportItemRequirements};
 
+#[derive(Debug)]
 pub struct Filter<T, F> {
     predicate: F,
     queue: VecDeque<T>,

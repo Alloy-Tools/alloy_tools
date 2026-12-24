@@ -78,7 +78,7 @@ impl<Storage> RwLockStorage<Storage> {
     }
 
     /// Acquire a read lock on the internal map, mapping poisoning errors to `HandleError`.
-    fn read_lock(&self) -> Result<RwLockReadGuard<'_, Storage>, HandleError> {
+    pub fn read_lock(&self) -> Result<RwLockReadGuard<'_, Storage>, HandleError> {
         self.inner
             .read()
             .map_err(|e| HandleError::LockPoisoned(e.to_string()))
@@ -88,7 +88,7 @@ impl<Storage> RwLockStorage<Storage> {
     ///
     /// Callers should avoid holding this lock while running long or blocking
     /// operations as it will block concurrent readers.
-    fn write_lock(&self) -> Result<RwLockWriteGuard<'_, Storage>, HandleError> {
+    pub fn write_lock(&self) -> Result<RwLockWriteGuard<'_, Storage>, HandleError> {
         self.inner
             .write()
             .map_err(|e| HandleError::LockPoisoned(e.to_string()))

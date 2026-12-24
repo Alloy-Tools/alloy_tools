@@ -51,7 +51,7 @@ impl<T: WidgetBox + 'static> From<T> for Box<dyn WidgetBox> {
     }
 }
 
-pub trait Widget: std::fmt::Debug {
+pub trait Widget: std::fmt::Debug + Send + Sync {
     fn dirty_check(&mut self) -> DirtyCheck;
     fn preferred_size(&self, node: &UiNode, max: Vec2) -> Vec2;
     fn content_offset(&self) -> Vec2 {

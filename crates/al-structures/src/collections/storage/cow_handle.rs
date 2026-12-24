@@ -93,22 +93,22 @@ impl<Storage> CowStorage<Storage> {
         }
     }
 
-    fn load(&self) -> Guard<Arc<Storage>> {
+    pub fn load(&self) -> Guard<Arc<Storage>> {
         self.inner.data.load()
     }
 
-    fn copy(&self) -> Storage
+    pub fn copy(&self) -> Storage
     where
         Storage: Clone,
     {
         (**self.load()).clone()
     }
 
-    fn store(&self, data: Arc<Storage>) {
+    pub fn store(&self, data: Arc<Storage>) {
         self.inner.data.store(data);
     }
 
-    fn lock(&self) -> Result<MutexGuard<'_, ()>, HandleError> {
+    pub fn lock(&self) -> Result<MutexGuard<'_, ()>, HandleError> {
         self.inner
             .write_mutex
             .lock()

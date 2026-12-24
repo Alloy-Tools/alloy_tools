@@ -18,6 +18,8 @@ use winit::keyboard::KeyCode;
 pub struct TextInput {
     text: String,
     cached_text: String,
+    max_length: Option<usize>,
+    max_length_cache: Option<usize>,
     placeholder: Arc<ShapedText>,
     font: FontHandle,
     shape_ops: ShapeOptions,
@@ -46,6 +48,7 @@ pub struct TextInput {
 impl TextInput {
     pub fn new(
         placeholder: impl Into<Arc<ShapedText>>,
+        max_length: Option<usize>,
         font: FontHandle,
         shape_ops: ShapeOptions,
         width: impl Into<EqHashf32>,
@@ -55,6 +58,8 @@ impl TextInput {
         Self {
             text: String::new(),
             cached_text: String::new(),
+            max_length,
+            max_length_cache: max_length,
             placeholder: placeholder.into(),
             font,
             shape_ops,
@@ -85,11 +90,65 @@ impl TextInput {
     }
 
     pub fn set_text(&mut self, s: impl Into<String>) {
-        let s = s.into();
+        let mut s = s.into();
+        if let Some(max) = self.max_length {
+            let mut chars = 0;
+            let mut cut = s.len();
+            for (idx, _) in s.char_indices() {
+                if chars >= max {
+                    cut = idx;
+                    break;
+                }
+                chars += 1;
+            }
+            if cut < s.len() {
+                s.truncate(cut);
+            }
+        }
         if s != self.text {
             self.text = s;
             self.cursor_byte = self.text.len();
             self.pending_check = true;
+        }
+    }
+
+    pub fn max_length(&self) -> Option<usize> {
+        self.max_length
+    }
+
+    pub fn set_max_length(&mut self, max: Option<usize>) {
+        if self.max_length == max {
+            return;
+        }
+        self.max_length = max;
+        if let Some(max) = max {
+            self.truncate_to_char_limit(max);
+        }
+        self.pending_check = true;
+    }
+
+    fn truncate_to_char_limit(&mut self, max: usize) {
+        let mut chars = 0;
+        let mut cut = self.text.len();
+        for (idx, _) in self.text.char_indices() {
+            if chars >= max {
+                cut = idx;
+                break;
+            }
+            chars += 1;
+        }
+        if cut < self.text.len() {
+            self.text.truncate(cut);
+            if self.cursor_byte > self.text.len() {
+                self.cursor_byte = self.text.len();
+            }
+        }
+    }
+
+    fn can_insert(&self) -> bool {
+        match self.max_length {
+            None => true,
+            Some(max) => self.text.chars().count() < max,
         }
     }
 
@@ -121,6 +180,10 @@ impl Widget for TextInput {
         if self.text != self.cached_text {
             self.cached_text = self.text.clone();
             self.shaped = None;
+            check.mark_paint_dirty();
+        }
+        if self.max_length != self.max_length_cache {
+            self.max_length_cache = self.max_length;
             check.mark_paint_dirty();
         }
         if self.cursor_byte != self.cursor_byte_cache {
@@ -201,6 +264,9 @@ impl Widget for TextInput {
             UiEvent::TextInput { ch } => {
                 if !self.focused {
                     return OnEvent::new(EventResult::Ignored, false, None);
+                }
+                if !self.can_insert() {
+                    return OnEvent::new(EventResult::Handled, false, None);
                 }
                 self.text.insert(self.cursor_byte, *ch);
                 self.cursor_byte += ch.len_utf8();
@@ -321,12 +387,7 @@ impl Widget for TextInput {
         } else {
             self.bg_color
         };
-        commands.push(UiCommand::rect(
-            view.aabb,
-            bg,
-            self.corner_radii,
-            view.clip,
-        ));
+        commands.push(UiCommand::rect(view.aabb, bg, self.corner_radii, view.clip));
 
         let text_w = self
             .shaped

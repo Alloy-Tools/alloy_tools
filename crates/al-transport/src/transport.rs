@@ -1,7 +1,7 @@
 use crate::TransportItemRequirements;
 use al_structures::traits::CloneEqError;
 
-#[derive(Copy, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct TransportId {
     pub(crate) index: usize,
     pub(crate) generation: usize,

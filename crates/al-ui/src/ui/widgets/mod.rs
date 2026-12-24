@@ -1,23 +1,25 @@
 mod button;
 mod checkbox;
 mod content;
+mod hue_bar;
 mod label;
 mod panel;
 mod progress_bar;
 mod scroll;
 mod slider;
+mod spacer;
 mod text_input;
 mod tooltip;
-mod spacer;
 
 pub use button::Button;
 pub use checkbox::Checkbox;
 pub use content::Content;
+pub use hue_bar::HueBar;
 pub use label::Label;
 pub use panel::Panel;
 pub use progress_bar::ProgressBar;
 pub use scroll::Scroll;
 pub use slider::Slider;
+pub use spacer::Spacer;
 pub use text_input::TextInput;
 pub use tooltip::Tooltip;
-pub use spacer::Spacer;
