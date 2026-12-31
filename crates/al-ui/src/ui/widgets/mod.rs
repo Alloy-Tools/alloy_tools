@@ -1,6 +1,5 @@
 mod button;
 mod checkbox;
-mod content;
 mod hue_bar;
 mod label;
 mod panel;
@@ -13,7 +12,6 @@ mod tooltip;
 
 pub use button::Button;
 pub use checkbox::Checkbox;
-pub use content::Content;
 pub use hue_bar::HueBar;
 pub use label::Label;
 pub use panel::Panel;

@@ -1,6 +1,6 @@
 use al_math::vec::Vec2;
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Spacer {
     size: Vec2,
 }

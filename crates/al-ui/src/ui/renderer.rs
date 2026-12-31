@@ -399,7 +399,7 @@ impl UiRenderer {
         tooltip_label: Option<Arc<ShapedText>>,
     ) -> NodeId {
         self.tree
-            .create_node(kind, params, widget, tooltip_label, &self.batcher.atlases)
+            .create_node(kind, params, widget.map(Into::into), tooltip_label)
     }
 
     pub fn add_child(&mut self, parent: NodeId, child: NodeId) -> Result<(), UiError> {

@@ -107,21 +107,20 @@ impl UiTree {
         self.focus_visible
     }
 
+    pub fn system_tooltip(&self) -> Option<NodeId> {
+        self.system_tooltip
+    }
+
     pub fn create_node(
         &mut self,
         kind: LayoutKind,
         params: LayoutParams,
-        widget: Option<impl Into<Box<dyn WidgetBox>>>,
+        widget: Option<Box<dyn WidgetBox>>,
         tooltip_label: Option<Arc<ShapedText>>,
-        atlases: &AtlasState,
     ) -> NodeId {
         let interactive = widget.is_some();
         let mut node = UiNode::new(
-            widget.map(|w| {
-                let mut w = w.into();
-                w.prime(atlases);
-                w
-            }),
+            widget,
             Aabb2d::default(),
             params,
             kind,
@@ -567,7 +566,7 @@ impl UiTree {
                     match self.nodes[key].layout_kind {
                         LayoutKind::Row => self.layout_row(id, constraint)?,
                         LayoutKind::Column => self.layout_column(id, constraint)?,
-                        _ => unreachable!()
+                        _ => unreachable!(),
                     }
                 }
             }

@@ -6,7 +6,7 @@ use crate::ui::{
     widget::Widget,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Panel {
     color: Vec4,
     color_cache: Vec4,

@@ -58,16 +58,19 @@ impl UiLogic {
         self.tree.mark_layout_dirty(self.tree.root_id())
     }
 
-    pub fn create_node(
+    pub fn create_node(&mut self, kind: LayoutKind, params: LayoutParams) -> NodeId {
+        self.tree.create_node(kind, params, None, None)
+    }
+
+    pub fn create_widget(
         &mut self,
         kind: LayoutKind,
         params: LayoutParams,
-        widget: Option<impl Into<Box<dyn WidgetBox>>>,
+        widget: impl Into<Box<dyn WidgetBox>>,
         tooltip_label: Option<Arc<ShapedText>>,
-        atlases: &AtlasState,
     ) -> NodeId {
         self.tree
-            .create_node(kind, params, widget, tooltip_label, atlases)
+            .create_node(kind, params, Some(widget.into()), tooltip_label)
     }
 
     pub fn add_child(&mut self, p: NodeId, c: NodeId) -> Result<(), UiError> {

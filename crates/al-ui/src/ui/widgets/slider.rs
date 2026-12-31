@@ -45,8 +45,8 @@ pub struct Slider {
     knob_radius: EqHashf32,
     gap: EqHashf32,
     min_track_w: EqHashf32,
-    value_label_max_w: Option<EqHashf32>,
-    value_label_max_w_cache: Option<EqHashf32>,
+    value_label_max_w: EqHashf32,
+    value_label_max_w_cache: EqHashf32,
 }
 
 impl Slider {
@@ -59,12 +59,25 @@ impl Slider {
         min: impl Into<EqHashf32>,
         max: impl Into<EqHashf32>,
         precision: usize,
+        atlases: &AtlasState,
     ) -> Self {
         let label = label.into();
         let value_label = value_label.into();
         let value = value.into();
         let min = min.into();
         let max = max.into();
+
+        let min_s = format!("{:.*}", precision, min.inner());
+        let max_s = format!("{:.*}", precision, max.inner());
+        let mut max_w = value_label.bounds().size().x;
+        if let Ok(s) = atlases.shape(&min_s, font, shape_ops) {
+            max_w = max_w.max(s.bounds().size().x);
+        }
+        if let Ok(s) = atlases.shape(&max_s, font, shape_ops) {
+            max_w = max_w.max(s.bounds().size().x);
+        }
+        let value_label_max_w = EqHashf32::new(max_w * 1.05 + 1.);
+        
         Self {
             label_cache: Arc::clone(&label),
             label,
@@ -89,8 +102,8 @@ impl Slider {
             knob_radius: EqHashf32::new(10.),
             gap: EqHashf32::new(15.),
             min_track_w: EqHashf32::new(80.),
-            value_label_max_w: None,
-            value_label_max_w_cache: None,
+            value_label_max_w: value_label_max_w,
+            value_label_max_w_cache: value_label_max_w,
         }
     }
 
@@ -128,8 +141,8 @@ impl Slider {
         let label = label.into();
         if !Arc::ptr_eq(&label, &self.value_label) {
             let w = label.bounds().size().x;
-            if w > self.value_label_max_w.map(|f| f.inner()).unwrap_or(0.) {
-                self.value_label_max_w = Some(EqHashf32::new(w));
+            if w > self.value_label_max_w.inner() {
+                self.value_label_max_w = EqHashf32::new(w);
             }
             self.value_label = label;
             self.pending_check = true;
@@ -198,9 +211,7 @@ impl Widget for Slider {
         }
         if !Arc::ptr_eq(&self.value_label, &self.value_label_cache) {
             self.value_label_cache = Arc::clone(&self.value_label);
-            if self.value_label.bounds().size().x
-                > self.value_label_max_w.map(|f| f.inner()).unwrap_or(0.) + 0.5
-            {
+            if self.value_label.bounds().size().x > self.value_label_max_w.inner() + 0.5 {
                 check.mark_layout_dirty();
             } else {
                 check.mark_paint_dirty();
@@ -228,12 +239,12 @@ impl Widget for Slider {
             .y
             .max(value_size.y)
             .max(self.knob_radius.inner() * 2.);
-        let value_w = self
-            .value_label_max_w
-            .map(|f| f.inner())
-            .unwrap_or(value_size.x);
         Vec2::new(
-            label_size.x + self.gap.inner() + self.min_track_w.inner() + self.gap.inner() + value_w,
+            label_size.x
+                + self.gap.inner()
+                + self.min_track_w.inner()
+                + self.gap.inner()
+                + self.value_label_max_w.inner(),
             h,
         )
     }
@@ -290,23 +301,6 @@ impl Widget for Slider {
             }
             _ => OnEvent::new(EventResult::Ignored, false, None),
         }
-    }
-
-    fn prime(&mut self, atlases: &AtlasState) {
-        if self.value_label_max_w.is_some() {
-            return;
-        }
-        let min_s = format!("{:.*}", self.precision, self.min.inner());
-        let max_s = format!("{:.*}", self.precision, self.max.inner());
-        let mut max_w = self.value_label.bounds().size().x;
-        if let Ok(s) = atlases.shape(&min_s, self.font, self.shape_ops) {
-            max_w = max_w.max(s.bounds().size().x);
-        }
-        if let Ok(s) = atlases.shape(&max_s, self.font, self.shape_ops) {
-            max_w = max_w.max(s.bounds().size().x);
-        }
-        self.value_label_max_w = Some(EqHashf32::new(max_w * 1.05 + 1.0));
-        self.pending_check = true;
     }
 
     fn update(&mut self, view: NodeView, commands: &mut Vec<UiCommand>, atlases: &AtlasState) {

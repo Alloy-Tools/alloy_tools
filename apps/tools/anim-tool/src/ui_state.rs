@@ -126,7 +126,7 @@ impl UiState {
         let content_id = renderer.create_node(
             LayoutKind::Column,
             LayoutParams::default().with_gap(20.).with_padding(8.),
-            Some(al_ui::ui::widgets::Content),
+            None::<Label>,
             None,
         );
         let label_id = renderer.create_node(
@@ -189,6 +189,7 @@ impl UiState {
                 0.,
                 1.,
                 2,
+                renderer.batcher().atlases(),
             )),
             None,
         );

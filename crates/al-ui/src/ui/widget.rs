@@ -69,10 +69,6 @@ pub trait Widget: std::fmt::Debug + Send + Sync {
         OnEvent::new(EventResult::Ignored, false, None)
     }
     fn update(&mut self, view: NodeView, commands: &mut Vec<UiCommand>, atlases: &AtlasState);
-    /// Called once before the first layout runs.
-    /// Widgets that need to shape text or measure metrics
-    /// can do so here so they are stable from the first frame.
-    fn prime(&mut self, _atlases: &AtlasState) {}
 }
 
 pub trait WidgetBox: Widget + AsAny {
